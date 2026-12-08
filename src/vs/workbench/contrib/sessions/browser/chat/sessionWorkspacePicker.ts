@@ -973,11 +973,8 @@ export class WorkspacePicker extends Disposable {
 					this._selectedResolved = undefined;
 					this._reconcileSelectedAllowedFolder();
 				} else if (!reresolved) {
-					this._selectedFolderUri = undefined;
-					this._selectedResolved = undefined;
+					this._forgetSelectedFolder();
 					this._selectedDevContainerFolderUri = undefined;
-					this._preselectionSource = NewSessionWorkspacePreselectionSource.None;
-					this._selectionOrigin = WorkspaceSelectionOrigin.None;
 					this._connectionStatusWatch.clear();
 					this._gitHubInfoWatch.clear();
 					this._updateTriggerLabel();
@@ -1863,22 +1860,30 @@ export class WorkspacePicker extends Disposable {
 		this._userHasPicked = true;
 		this._removedWhileRestoring = [];
 		this._connectionStatusWatch.clear();
-		this._selectedFolderUri = undefined;
-		this._selectedResolved = undefined;
+		this._forgetSelectedFolder();
 		this._selectionPersisted = false;
 		this._restoredSessionWorkspaceFolders = undefined;
 		this._pendingRestoredSessionWorkspaceUri = undefined;
 		this._noWorkspaceSelected = false;
 		this._noWorkspaceUnpersisted = false;
 		this._noWorkspaceAutomaticFallback = false;
-		this._preselectionSource = NewSessionWorkspacePreselectionSource.None;
-		this._selectionOrigin = WorkspaceSelectionOrigin.None;
 		if (this._shouldPersistSelection()) {
 			this.recentWorkspacesService.clearCheckedWorkspace();
 		}
 		this._updateTriggerLabel();
 		this._onDidChangeSelection.fire();
 		this._onDidSelectWorkspace.fire(undefined);
+	}
+
+	/**
+	 * Forgets the selected folder, the workspace it resolved to, and where and how it was selected. The rest of the
+	 * selection, such as its workspace and the folders the user added, is left to the caller, as are its events.
+	 */
+	private _forgetSelectedFolder(): void {
+		this._selectedFolderUri = undefined;
+		this._selectedResolved = undefined;
+		this._preselectionSource = NewSessionWorkspacePreselectionSource.None;
+		this._selectionOrigin = WorkspaceSelectionOrigin.None;
 	}
 
 	isNoWorkspaceSelected(): boolean {
@@ -3862,10 +3867,7 @@ export class WorkspacePicker extends Disposable {
 		const fallback = () => {
 			this._connectionStatusWatch.clear();
 			if (!this._userHasPicked && this._isSelectedFolder(folderUri)) {
-				this._selectedFolderUri = undefined;
-				this._selectedResolved = undefined;
-				this._preselectionSource = NewSessionWorkspacePreselectionSource.None;
-				this._selectionOrigin = WorkspaceSelectionOrigin.None;
+				this._forgetSelectedFolder();
 				this._updateTriggerLabel();
 				this._onDidChangeSelection.fire();
 				this._onDidSelectWorkspace.fire(undefined);
@@ -4035,10 +4037,7 @@ export class WorkspacePicker extends Disposable {
 		if (this._isSelectedFolder(folderUri)) {
 			this.options.onUserSelection?.();
 			this._hidePicker();
-			this._selectedFolderUri = undefined;
-			this._selectedResolved = undefined;
-			this._preselectionSource = NewSessionWorkspacePreselectionSource.None;
-			this._selectionOrigin = WorkspaceSelectionOrigin.None;
+			this._forgetSelectedFolder();
 			this._updateTriggerLabel();
 			this._onDidSelectWorkspace.fire(undefined);
 		}
