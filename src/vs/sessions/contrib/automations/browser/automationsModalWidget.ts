@@ -1503,7 +1503,7 @@ export class AutomationsModalWidget extends Disposable {
 		const hadFocus = dom.isAncestorOfActiveElement(this.detailPrompt);
 		this.promptRender.clear();
 		dom.clearNode(this.detailPrompt);
-		const prompt = dom.append(this.detailPrompt, dom.$('p', { id: 'automations-modal-detail-prompt-text' }));
+		const prompt = dom.append(this.detailPrompt, dom.$('p.automations-modal-prompt-text', { id: 'automations-modal-detail-prompt-text' }));
 		const long = automation.prompt.length > 240 || automation.prompt.split('\n').length > 4;
 		if (!long) {
 			prompt.textContent = automation.prompt;
@@ -1539,7 +1539,7 @@ export class AutomationsModalWidget extends Disposable {
 
 	private appendSectionHead(section: HTMLElement, title: string): void {
 		const head = dom.append(section, dom.$('.automations-modal-section-head'));
-		dom.append(head, dom.$('h3')).textContent = title;
+		dom.append(head, dom.$('h3.automations-modal-section-title')).textContent = title;
 	}
 
 	private renderStatus(row: AutomationRow, run: IAutomationRun | undefined, sample: IAutomationSampleResult | undefined): void {
@@ -1687,8 +1687,8 @@ export class AutomationsModalWidget extends Disposable {
 		];
 		for (const [index, [label, value]] of facts.entries()) {
 			if (value) {
-				dom.append(list, dom.$('dt')).textContent = label;
-				const description = dom.append(list, dom.$('dd'));
+				dom.append(list, dom.$('dt.automations-modal-fact-label')).textContent = label;
+				const description = dom.append(list, dom.$('dd.automations-modal-fact-value'));
 				description.textContent = value;
 				if (index === 0) {
 					this.detailRender.add(this.hoverService.setupDelayedHover(description, { content: row.scheduleDetails }));

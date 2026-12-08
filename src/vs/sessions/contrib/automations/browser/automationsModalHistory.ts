@@ -62,7 +62,7 @@ export class AutomationsModalHistory extends Disposable {
 		const root = dom.append(container, dom.$('section.automations-modal-history.automations-modal-section', { 'aria-label': localize('automations.modal.history', "Sessions started by this automation") }));
 		this._register(toDisposable(() => root.remove()));
 		const head = dom.append(root, dom.$('.automations-modal-section-head'));
-		dom.append(head, dom.$('h3')).textContent = localize('automations.modal.sessions', "Sessions");
+		dom.append(head, dom.$('h3.automations-modal-section-title')).textContent = localize('automations.modal.sessions', "Sessions");
 		const count = dom.append(head, dom.$('span.automations-modal-section-count'));
 		// What the list can't show.
 		const notice = dom.append(root, dom.$('.automations-modal-history-notice'));

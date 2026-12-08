@@ -6,33 +6,14 @@
 /*
  * What only the Automations modal shows. The navigation, filter bar, page header, table, details panel, forms and
  * narrow layout come from the shared management modal (workbench/browser/managementModal).
+ *
+ * Every rule sits under the modal's root (.automations-modal-widget), the editor around it or the environments
+ * popover's root (.automations-modal-environments), so nothing here matches outside them. :where() scopes without
+ * adding specificity, so each rule keeps the weight it has always had against other stylesheets.
  */
 
 .automations-modal-editor {
 	overflow: hidden;
-}
-
-.automations-modal-widget .monaco-button.automations-modal-history-recovery-link {
-	flex: 0 0 auto;
-	width: auto;
-	height: 22px;
-	padding: 0 var(--vscode-spacing-size40);
-	border: none;
-	border-radius: var(--vscode-cornerRadius-small);
-	background: transparent;
-	color: var(--vscode-textLink-foreground);
-	font-size: var(--vscode-fontSize-label1);
-	white-space: nowrap;
-}
-
-.automations-modal-widget .monaco-button.automations-modal-history-recovery-link:hover {
-	background: transparent;
-	color: var(--vscode-textLink-activeForeground);
-	text-decoration: underline;
-}
-
-.automations-modal-widget .monaco-button.automations-modal-history-recovery-link[hidden] {
-	display: none;
 }
 
 /* The remote count sits with the filters: quiet text, not a warning. */
@@ -59,106 +40,87 @@
 	display: none;
 }
 
-/* A partial Sessions list says so on hover instead of with a sentence. */
-.automations-modal-widget .automations-modal-history-unavailable {
-	display: inline-flex;
-	align-items: center;
-	margin-left: auto;
-	padding: 2px;
-	border-radius: var(--vscode-cornerRadius-small);
-	color: var(--vscode-descriptionForeground);
-	cursor: default;
-}
-
-.automations-modal-widget .automations-modal-history-unavailable.actionable {
-	cursor: pointer;
-}
-
-.automations-modal-widget .automations-modal-history-unavailable.actionable:hover {
+.automations-modal-widget .monaco-button.automations-modal-remotes.active {
 	background: var(--vscode-toolbar-hoverBackground);
 	color: var(--vscode-foreground);
 }
 
-.automations-modal-widget .automations-modal-history-unavailable[hidden] {
-	display: none;
-}
-
 /* Table cells */
 
-.automations-modal-widget .management-modal-cell.toggle-cell,
-.automations-modal-widget .management-modal-cell.status-cell {
+:where(.automations-modal-widget) .management-modal-cell.toggle-cell,
+:where(.automations-modal-widget) .management-modal-cell.status-cell {
 	display: flex;
 	align-items: center;
 	gap: var(--vscode-spacing-size60);
 }
 
-.automations-modal-widget .management-modal-cell.muted {
+:where(.automations-modal-widget) .management-modal-cell.muted {
 	color: var(--vscode-descriptionForeground);
 }
 
 /* A one-time automation that already ran has no On state to switch. */
-.automations-modal-cell-none {
+:where(.automations-modal-widget) .automations-modal-cell-none {
 	color: var(--vscode-descriptionForeground);
 }
 
-.automations-modal-cell-text {
+:where(.automations-modal-widget) .automations-modal-cell-text {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
-/* Status: color only on the icon. */
-
-.automations-modal-run-state {
-	flex: 0 0 auto;
-}
-
-.automations-modal-run-state.state-running {
-	color: var(--vscode-textLink-foreground);
-}
-
-.automations-modal-run-state.state-succeeded {
-	color: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
-}
-
-.automations-modal-run-state.state-needsInput {
-	color: var(--vscode-agentSessionNeedsInput-foreground, var(--vscode-charts-yellow));
-}
-
-.automations-modal-run-state.state-nothingToDo,
-.automations-modal-run-state.state-starting {
-	color: var(--vscode-descriptionForeground);
-}
-
-.automations-modal-run-state.state-failed {
-	color: var(--vscode-errorForeground);
-}
-
-.automations-modal-run-state.state-needsAttention {
-	color: var(--vscode-problemsWarningIcon-foreground, var(--vscode-editorWarning-foreground, var(--vscode-charts-orange)));
-}
-
 /* Last run opens the latest session in one click. */
-.automations-modal-widget .management-modal-cell.status-cell.can-open {
+:where(.automations-modal-widget) .management-modal-cell.status-cell.can-open {
 	cursor: pointer;
 }
 
-.automations-modal-widget .management-modal-cell.status-cell.can-open:hover .automations-modal-cell-text {
+:where(.automations-modal-widget) .management-modal-cell.status-cell.can-open:hover .automations-modal-cell-text {
 	text-decoration: underline;
+}
+
+/* Status: color only on the icon. */
+
+:where(.automations-modal-widget) .automations-modal-run-state {
+	flex: 0 0 auto;
+}
+
+:where(.automations-modal-widget) .automations-modal-run-state.state-running {
+	color: var(--vscode-textLink-foreground);
+}
+
+:where(.automations-modal-widget) .automations-modal-run-state.state-succeeded {
+	color: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
+}
+
+:where(.automations-modal-widget) .automations-modal-run-state.state-needsInput {
+	color: var(--vscode-agentSessionNeedsInput-foreground, var(--vscode-charts-yellow));
+}
+
+:where(.automations-modal-widget) .automations-modal-run-state.state-nothingToDo,
+:where(.automations-modal-widget) .automations-modal-run-state.state-starting {
+	color: var(--vscode-descriptionForeground);
+}
+
+:where(.automations-modal-widget) .automations-modal-run-state.state-failed {
+	color: var(--vscode-errorForeground);
+}
+
+:where(.automations-modal-widget) .automations-modal-run-state.state-needsAttention {
+	color: var(--vscode-problemsWarningIcon-foreground, var(--vscode-editorWarning-foreground, var(--vscode-charts-orange)));
 }
 
 /* Session history and Templates pages */
 
-.automations-modal-runs-page .automations-modal-history {
+:where(.automations-modal-widget) .automations-modal-runs-page .automations-modal-history {
 	margin-top: 0;
 }
 
 /* The page title already says Sessions. */
-.automations-modal-runs-page .automations-modal-section-head {
+:where(.automations-modal-widget) .automations-modal-runs-page .automations-modal-section-head {
 	display: none;
 }
 
-.automations-modal-template {
+:where(.automations-modal-widget) .automations-modal-template {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) auto auto auto;
 	align-items: center;
@@ -175,61 +137,64 @@
 	cursor: pointer;
 }
 
-.automations-modal-template:nth-child(odd) {
+:where(.automations-modal-widget) .automations-modal-template:nth-child(odd) {
 	background-color: var(--vscode-tree-tableOddRowsBackground);
 }
 
-.automations-modal-template:hover {
+:where(.automations-modal-widget) .automations-modal-template:hover {
 	background-color: var(--vscode-list-hoverBackground);
 }
 
-.automations-modal-template:focus-visible {
+:where(.automations-modal-widget) .automations-modal-template:focus-visible {
 	outline: var(--vscode-strokeThickness) solid var(--vscode-focusBorder);
 	outline-offset: -1px;
 }
 
-.automations-modal-template-text {
+:where(.automations-modal-widget) .automations-modal-template-text {
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
 }
 
-.automations-modal-template-name {
+:where(.automations-modal-widget) .automations-modal-template-name {
 	font-weight: var(--vscode-fontWeight-semiBold);
 }
 
-.automations-modal-template-description,
-.automations-modal-template-schedule,
-.automations-modal-template-source {
+:where(.automations-modal-widget) .automations-modal-template-description,
+:where(.automations-modal-widget) .automations-modal-template-schedule,
+:where(.automations-modal-widget) .automations-modal-template-source {
 	color: var(--vscode-descriptionForeground);
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
 
-.automations-modal-template-schedule,
-.automations-modal-template-source {
+:where(.automations-modal-widget) .automations-modal-template-schedule,
+:where(.automations-modal-widget) .automations-modal-template-source {
 	font-size: var(--vscode-fontSize-label1);
 }
 
 /* Details */
 
-.automations-modal-panel-state {
+:where(.automations-modal-widget) .automations-modal-panel-state {
 	flex: 0 0 auto;
 	color: var(--vscode-descriptionForeground);
 	font-size: var(--vscode-fontSize-label1);
 }
 
 /* State and switch share one hover, which explains a switch that can't be changed. */
-.automations-modal-panel-enablement {
+:where(.automations-modal-widget) .automations-modal-panel-enablement {
 	display: flex;
 	flex: 0 0 auto;
 	align-items: center;
 	gap: var(--vscode-spacing-size80);
 }
 
-/* More beside Run now and Edit reads as a secondary button of the same height. */
-.automations-modal-detail-actions .monaco-button.management-modal-icon-button {
+/*
+ * More beside Run now and Edit reads as a secondary button of the same height. The root class makes this outrank the
+ * component's icon button size without depending on which stylesheet loads first; the button's colors are inline.
+ */
+.automations-modal-widget .automations-modal-detail-actions .monaco-button.management-modal-icon-button {
 	width: 26px;
 	height: 26px;
 	border-color: var(--vscode-button-secondaryBorder, var(--vscode-button-border, transparent));
@@ -238,11 +203,11 @@
 }
 
 /* A flex item has a definite height, so the clamped paragraph's spacer can push Show more to its last line. */
-.automations-modal-detail-prompt {
+:where(.automations-modal-widget) .automations-modal-detail-prompt {
 	display: flex;
 }
 
-.automations-modal-detail-prompt p {
+:where(.automations-modal-widget) .automations-modal-detail-prompt .automations-modal-prompt-text {
 	flex: 1 1 auto;
 	min-width: 0;
 	margin: 0;
@@ -250,20 +215,20 @@
 	white-space: pre-wrap;
 }
 
-.automations-modal-detail-prompt p.clamped {
+:where(.automations-modal-widget) .automations-modal-detail-prompt .automations-modal-prompt-text.clamped {
 	display: -webkit-box;
 	-webkit-line-clamp: 4;
 	-webkit-box-orient: vertical;
 	overflow: hidden;
 }
 
-.automations-modal-detail-prompt p.clamped::before {
+:where(.automations-modal-widget) .automations-modal-detail-prompt .automations-modal-prompt-text.clamped::before {
 	content: "";
 	float: right;
 	height: calc(100% - 19.5px);
 }
 
-.automations-modal-prompt-toggle {
+:where(.automations-modal-widget) .automations-modal-prompt-toggle {
 	padding: 0;
 	border: none;
 	border-radius: var(--vscode-cornerRadius-small);
@@ -274,29 +239,29 @@
 	cursor: pointer;
 }
 
-.automations-modal-detail-prompt p.clamped > .automations-modal-prompt-toggle {
+:where(.automations-modal-widget) .automations-modal-detail-prompt .automations-modal-prompt-text.clamped > .automations-modal-prompt-toggle {
 	float: right;
 	clear: both;
 	margin-left: var(--vscode-spacing-size60);
 }
 
-.automations-modal-prompt-toggle:hover {
+:where(.automations-modal-widget) .automations-modal-prompt-toggle:hover {
 	color: var(--vscode-textLink-activeForeground);
 	text-decoration: underline;
 }
 
-.automations-modal-prompt-toggle:focus-visible {
+:where(.automations-modal-widget) .automations-modal-prompt-toggle:focus-visible {
 	outline: var(--vscode-strokeThickness) solid var(--vscode-focusBorder);
 	outline-offset: -1px;
 }
 
-.automations-modal-detail-actions {
+:where(.automations-modal-widget) .automations-modal-detail-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--vscode-spacing-size60);
 }
 
-.automations-modal-detail-actions .monaco-button {
+:where(.automations-modal-widget) .automations-modal-detail-actions .monaco-button {
 	box-sizing: border-box;
 	width: auto;
 	height: 26px;
@@ -305,11 +270,11 @@
 	white-space: nowrap;
 }
 
-.automations-modal-section {
+:where(.automations-modal-widget) .automations-modal-section {
 	margin-top: 20px;
 }
 
-.automations-modal-section-head {
+:where(.automations-modal-widget) .automations-modal-section-head {
 	display: flex;
 	align-items: baseline;
 	gap: var(--vscode-spacing-size80);
@@ -317,20 +282,20 @@
 	border-bottom: var(--vscode-strokeThickness) solid var(--vscode-widget-border, var(--vscode-editorWidget-border, transparent));
 }
 
-.automations-modal-section-head h3 {
+:where(.automations-modal-widget) .automations-modal-section-head .automations-modal-section-title {
 	flex: 1 1 auto;
 	margin: 0;
 	font-size: var(--vscode-fontSize-body1, 13px);
 	font-weight: var(--vscode-fontWeight-semiBold);
 }
 
-.automations-modal-section-count {
+:where(.automations-modal-widget) .automations-modal-section-count {
 	color: var(--vscode-descriptionForeground);
 	font-size: var(--vscode-fontSize-label1);
 }
 
-.automations-modal-status-row,
-.automations-modal-result {
+:where(.automations-modal-widget) .automations-modal-status-row,
+:where(.automations-modal-widget) .automations-modal-result {
 	display: flex;
 	align-items: center;
 	gap: var(--vscode-spacing-size80);
@@ -347,39 +312,39 @@
 	text-align: left;
 }
 
-.automations-modal-status-row {
+:where(.automations-modal-widget) .automations-modal-status-row {
 	margin-top: var(--vscode-spacing-size60);
 }
 
-.automations-modal-status-row:not(:disabled),
-.automations-modal-result {
+:where(.automations-modal-widget) .automations-modal-status-row:not(:disabled),
+:where(.automations-modal-widget) .automations-modal-result {
 	cursor: pointer;
 }
 
-.automations-modal-status-row:not(:disabled):hover,
-.automations-modal-result:hover {
+:where(.automations-modal-widget) .automations-modal-status-row:not(:disabled):hover,
+:where(.automations-modal-widget) .automations-modal-result:hover {
 	background-color: var(--vscode-list-hoverBackground);
 }
 
-.automations-modal-status-row:focus-visible,
-.automations-modal-result:focus-visible {
+:where(.automations-modal-widget) .automations-modal-status-row:focus-visible,
+:where(.automations-modal-widget) .automations-modal-result:focus-visible {
 	outline: var(--vscode-strokeThickness) solid var(--vscode-focusBorder);
 	outline-offset: -1px;
 }
 
-.automations-modal-status-text,
-.automations-modal-result-label {
+:where(.automations-modal-widget) .automations-modal-status-text,
+:where(.automations-modal-widget) .automations-modal-result-label {
 	min-width: 0;
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
 
-.automations-modal-result-label {
+:where(.automations-modal-widget) .automations-modal-result-label {
 	flex: 0 1 auto;
 }
 
-.automations-modal-result-description {
+:where(.automations-modal-widget) .automations-modal-result-description {
 	flex: 1 1 auto;
 	min-width: 0;
 	overflow: hidden;
@@ -389,29 +354,28 @@
 	font-size: var(--vscode-fontSize-label1);
 }
 
-.automations-modal-row-chevron {
+:where(.automations-modal-widget) .automations-modal-row-chevron {
 	flex: 0 0 auto;
 	margin-left: auto;
 	color: var(--vscode-descriptionForeground);
 }
 
-.automations-modal-status-detail,
-.automations-modal-empty,
-.automations-modal-detail-note {
+:where(.automations-modal-widget) .automations-modal-status-detail,
+:where(.automations-modal-widget) .automations-modal-detail-note {
 	margin: var(--vscode-spacing-size40) 0 0;
 	color: var(--vscode-descriptionForeground);
 	font-size: var(--vscode-fontSize-label1);
 }
 
-.automations-modal-status-detail {
+:where(.automations-modal-widget) .automations-modal-status-detail {
 	padding-left: 24px;
 }
 
-.automations-modal-result-list {
+:where(.automations-modal-widget) .automations-modal-result-list {
 	margin-top: var(--vscode-spacing-size40);
 }
 
-.automations-modal-facts {
+:where(.automations-modal-widget) .automations-modal-facts {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
 	gap: 6px var(--vscode-spacing-size160);
@@ -419,102 +383,89 @@
 	font-size: var(--vscode-fontSize-label1);
 }
 
-.automations-modal-facts dt {
+:where(.automations-modal-widget) .automations-modal-facts .automations-modal-fact-label {
 	color: var(--vscode-descriptionForeground);
 }
 
-.automations-modal-facts dd {
+:where(.automations-modal-widget) .automations-modal-facts .automations-modal-fact-value {
 	margin: 0;
 }
 
 /* The latest run's results sit right under its status, as one Latest run section. */
-.automations-modal-section.automations-modal-results {
+:where(.automations-modal-widget) .automations-modal-section.automations-modal-results {
 	margin-top: var(--vscode-spacing-size40);
 }
 
-.automations-modal-prompt-section .automations-modal-detail-prompt {
+:where(.automations-modal-widget) .automations-modal-prompt-section .automations-modal-detail-prompt {
 	margin-top: var(--vscode-spacing-size80);
 }
 
 /* Sessions started by an automation, in the panel and on the Sessions page */
 
-.automations-modal-history {
+:where(.automations-modal-widget) .automations-modal-history {
 	min-width: 0;
 }
 
-.automations-modal-history-notice,
-.automations-modal-history .automations-history-group-header {
+:where(.automations-modal-widget) .automations-modal-history-notice,
+:where(.automations-modal-widget) .automations-modal-history .automations-history-group-header {
 	color: var(--vscode-descriptionForeground);
 	font-size: var(--vscode-fontSize-label1);
 	margin: var(--vscode-spacing-size80) 0;
 }
 
-.automations-modal-history-notice[hidden] {
+:where(.automations-modal-widget) .automations-modal-history-notice[hidden] {
 	display: none;
 }
 
-/* Refresh and Manage Remotes follow the message on its line. */
-.automations-modal-history-recovery {
-	display: inline-flex;
-	align-items: baseline;
-	gap: var(--vscode-spacing-size20);
-	margin-left: var(--vscode-spacing-size40);
-	vertical-align: baseline;
-}
-
-.automations-modal-history-recovery[hidden] {
-	display: none;
-}
-
-.automations-modal-history .automations-history-group {
+:where(.automations-modal-widget) .automations-modal-history .automations-history-group {
 	margin-bottom: var(--vscode-spacing-size160);
 }
 
-.automations-modal-history .automations-history-show-more {
+:where(.automations-modal-widget) .automations-modal-history .automations-history-show-more {
 	width: fit-content;
 	margin: 0 auto;
 }
 
-.automations-modal-history .automations-history-group-runs {
+:where(.automations-modal-widget) .automations-modal-history .automations-history-group-runs {
 	border: var(--vscode-strokeThickness) solid var(--vscode-editorWidget-border);
 	border-radius: var(--vscode-cornerRadius-medium);
 	overflow: hidden;
 }
 
-.automations-modal-history .automations-run-session-list .monaco-list-row.session-list-inset-row {
+:where(.automations-modal-widget) .automations-modal-history .automations-run-session-list .monaco-list-row.session-list-inset-row {
 	margin: 0;
 	width: 100%;
 	border-radius: 0;
 }
 
-.automations-modal-history .automations-run-session-list .monaco-list-row:not(:first-child) {
+:where(.automations-modal-widget) .automations-modal-history .automations-run-session-list .monaco-list-row:not(:first-child) {
 	border-top: var(--vscode-strokeThickness) solid var(--vscode-editorWidget-border);
 }
 
-.automations-modal-history .automations-temporary-run {
+:where(.automations-modal-widget) .automations-modal-history .automations-temporary-run {
 	height: 54px;
 	width: 100%;
 }
 
-.automations-modal-history .automations-temporary-run.can-open {
+:where(.automations-modal-widget) .automations-modal-history .automations-temporary-run.can-open {
 	cursor: pointer;
 }
 
-.automations-modal-history .automations-temporary-run.can-open:hover {
+:where(.automations-modal-widget) .automations-modal-history .automations-temporary-run.can-open:hover {
 	background-color: var(--vscode-list-hoverBackground);
 }
 
-.automations-modal-history .automations-temporary-run.can-open:focus-within {
+:where(.automations-modal-widget) .automations-modal-history .automations-temporary-run.can-open:focus-within {
 	outline: var(--vscode-strokeThickness) solid var(--vscode-focusBorder);
 	outline-offset: -1px;
 }
 
-.automations-modal-history .automations-run-actions {
+:where(.automations-modal-widget) .automations-modal-history .automations-run-actions {
 	flex-shrink: 0;
 	margin-left: var(--vscode-spacing-size80);
 }
 
-/* The environments popover: where automations run, what isn't connected, and a filter. */
+/* The environments popover: where automations run, what isn't connected, and a filter. It renders outside the modal, so it's its own root. */
 .automations-modal-environments {
 	display: flex;
 	flex-direction: column;
@@ -529,28 +480,28 @@
 	font-size: var(--vscode-fontSize-label1);
 }
 
-.automations-modal-environments-header {
+:where(.automations-modal-environments) .automations-modal-environments-header {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
 	padding: var(--vscode-spacing-size40) var(--vscode-spacing-size120) var(--vscode-spacing-size80);
 }
 
-.automations-modal-environments-title {
-	font-weight: 600;
+:where(.automations-modal-environments) .automations-modal-environments-title {
+	font-weight: var(--vscode-fontWeight-semiBold);
 }
 
-.automations-modal-environments-summary {
+:where(.automations-modal-environments) .automations-modal-environments-summary {
 	color: var(--vscode-descriptionForeground);
 }
 
-.automations-modal-environments-list {
+:where(.automations-modal-environments) .automations-modal-environments-list {
 	display: flex;
 	flex-direction: column;
 	padding: 0 var(--vscode-spacing-size40);
 }
 
-.automations-modal-environment {
+:where(.automations-modal-environments) .automations-modal-environment {
 	display: flex;
 	align-items: center;
 	gap: var(--vscode-spacing-size40);
@@ -558,7 +509,7 @@
 	border-radius: var(--vscode-cornerRadius-small);
 }
 
-.automations-modal-environment-select {
+:where(.automations-modal-environments) .automations-modal-environment-select {
 	display: grid;
 	flex: 1 1 auto;
 	grid-template-columns: 16px 16px minmax(0, 1fr) auto;
@@ -576,45 +527,44 @@
 	cursor: pointer;
 }
 
-.automations-modal-environment-select:not([disabled]):hover {
+:where(.automations-modal-environments) .automations-modal-environment-select:not([disabled]):hover {
 	background: var(--vscode-list-hoverBackground);
 }
 
-.automations-modal-environment-select:focus-visible {
+:where(.automations-modal-environments) .automations-modal-environment-select:focus-visible {
 	outline: 1px solid var(--vscode-focusBorder);
 	outline-offset: -1px;
 }
 
-.automations-modal-environment-select[disabled] {
+:where(.automations-modal-environments) .automations-modal-environment-select[disabled] {
 	cursor: default;
 }
 
-.automations-modal-environment-label {
+:where(.automations-modal-environments) .automations-modal-environment-label {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.automations-modal-environment-description {
+:where(.automations-modal-environments) .automations-modal-environment-description {
 	color: var(--vscode-descriptionForeground);
 	white-space: nowrap;
 }
 
-.automations-modal-environment.disconnected .automations-modal-environment-icon,
-.automations-modal-environment.disconnected .automations-modal-environment-label {
+:where(.automations-modal-environments) .automations-modal-environment.disconnected .automations-modal-environment-icon,
+:where(.automations-modal-environments) .automations-modal-environment.disconnected .automations-modal-environment-label {
 	color: var(--vscode-descriptionForeground);
 }
 
-.automations-modal-environment.unavailable .automations-modal-environment-icon {
+:where(.automations-modal-environments) .automations-modal-environment.unavailable .automations-modal-environment-icon {
 	color: var(--vscode-editorWarning-foreground);
 }
 
-.automations-modal-environment-check {
+:where(.automations-modal-environments) .automations-modal-environment-check {
 	color: var(--vscode-foreground);
 }
 
-.automations-modal-widget .monaco-button.automations-modal-environment-connect,
-.monaco-button.automations-modal-environment-connect {
+:where(.automations-modal-environments) .monaco-button.automations-modal-environment-connect {
 	flex: 0 0 auto;
 	width: auto;
 	height: 22px;
@@ -623,14 +573,14 @@
 	font-size: var(--vscode-fontSize-label1);
 }
 
-.automations-modal-environments-footer {
+:where(.automations-modal-environments) .automations-modal-environments-footer {
 	display: flex;
 	margin-top: var(--vscode-spacing-size60);
 	padding: var(--vscode-spacing-size60) var(--vscode-spacing-size80) 0;
 	border-top: var(--vscode-strokeThickness) solid var(--vscode-widget-border, var(--vscode-editorWidget-border, transparent));
 }
 
-.monaco-button.automations-modal-environments-manage {
+:where(.automations-modal-environments) .monaco-button.automations-modal-environments-manage {
 	width: auto;
 	height: 24px;
 	padding: 0 var(--vscode-spacing-size40);
@@ -640,13 +590,8 @@
 	font-size: var(--vscode-fontSize-label1);
 }
 
-.monaco-button.automations-modal-environments-manage:hover {
+:where(.automations-modal-environments) .monaco-button.automations-modal-environments-manage:hover {
 	background: transparent;
 	color: var(--vscode-textLink-activeForeground);
 	text-decoration: underline;
-}
-
-.automations-modal-widget .monaco-button.automations-modal-remotes.active {
-	background: var(--vscode-toolbar-hoverBackground);
-	color: var(--vscode-foreground);
 }
