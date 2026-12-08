@@ -45,6 +45,7 @@ import '../../browser/automations.desktop.contribution.js';
 const configurationRegistry = Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration);
 const automationEnabledProperty = configurationRegistry.getConfigurationProperties()[CHAT_AUTOMATIONS_ENABLED_SETTING];
 const cloudAutomationEnabledProperty = configurationRegistry.getConfigurationProperties()[CHAT_CLOUD_AUTOMATIONS_ENABLED_SETTING];
+const automationsModalProperty = configurationRegistry.getExcludedConfigurationProperties()[AUTOMATIONS_MODAL_SETTING];
 
 suite('Automations Contribution', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
@@ -68,6 +69,12 @@ suite('Automations Contribution', () => {
 		const property = cloudAutomationEnabledProperty;
 		assert.deepStrictEqual({ id: CHAT_CLOUD_AUTOMATIONS_ENABLED_SETTING, default: property.default, scope: property.scope, tags: property.tags, experiment: property.experiment },
 			{ id: 'chat.automations.cloud.enabled', default: true, scope: ConfigurationScope.MACHINE, tags: ['preview', 'onExP'], experiment: { mode: 'auto' } });
+	});
+
+	test('modal stays off by default and an automatic experiment can turn it on', () => {
+		const property = automationsModalProperty;
+		assert.deepStrictEqual({ id: AUTOMATIONS_MODAL_SETTING, default: property?.default, included: property?.included, scope: property?.scope, tags: property?.tags, experiment: property?.experiment },
+			{ id: 'chat.automations.modal', default: false, included: false, scope: ConfigurationScope.MACHINE, tags: ['experimental', 'onExP'], experiment: { mode: 'auto' } });
 	});
 
 	suite('Run Automation', () => {

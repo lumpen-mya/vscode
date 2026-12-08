@@ -184,8 +184,10 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			type: 'boolean',
 			default: false,
 			included: false,
+			tags: ['experimental'],
 			scope: ConfigurationScope.MACHINE,
 			description: localize('chat.automations.modal', "Opens Automations in an alternative modal catalogue. The default cards and history view is unchanged when disabled."),
+			experiment: { mode: 'auto' },
 		},
 		[AUTOMATIONS_MODAL_SAMPLE_RESULTS_SETTING]: {
 			type: 'object',
