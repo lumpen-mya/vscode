@@ -81,16 +81,16 @@ async function render(ctx: ComponentFixtureContext, state: 'ready' | 'empty' | '
 	widget.layout();
 	// The modal opens on Session history; the other states show the catalogue.
 	if (state !== 'runs' && state !== 'templates') {
-		ctx.container.querySelector<HTMLElement>('.automations-modal-nav-item[data-category="all"]')!.click();
+		ctx.container.querySelector<HTMLElement>('.management-modal-nav-item[data-id="all"]')!.click();
 		widget.layout();
 	}
 	if (state === 'history' || state === 'results') {
-		ctx.container.querySelectorAll<HTMLElement>('.automations-modal-table .monaco-list-row')[1].click();
+		ctx.container.querySelectorAll<HTMLElement>('.management-modal-collection .monaco-list-row')[1].click();
 		await waitForFixtureDomCondition(ctx.container, () => !!ctx.container.querySelector('.automations-modal-history .session-title'), ctx.disposableStore);
 		widget.layout();
 	}
 	if (state === 'runs' || state === 'templates') {
-		ctx.container.querySelector<HTMLElement>(`.automations-modal-nav-item[data-page="${state}"]`)!.click();
+		ctx.container.querySelector<HTMLElement>(`.management-modal-nav-item[data-id="${state}"]`)!.click();
 		widget.layout();
 	}
 }

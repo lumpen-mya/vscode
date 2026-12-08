@@ -11,7 +11,7 @@ import { MenuService } from '../../../../../platform/actions/common/menuService.
 import { Event as BaseEvent } from '../../../../../base/common/event.js';
 import { DeferredPromise, timeout } from '../../../../../base/common/async.js';
 import { useFakeTimers } from 'sinon';
-import { toDisposable } from '../../../../../base/common/lifecycle.js';
+import { DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { mock, upcastPartial } from '../../../../../base/test/common/mock.js';
 import { constObservable, observableValue } from '../../../../../base/common/observable.js';
 import { URI } from '../../../../../base/common/uri.js';
@@ -41,7 +41,10 @@ import { ENVIRONMENT_PICKER_MANAGE_REMOTES_SETTING, ENVIRONMENT_PICKER_SETTING }
 import { workbenchInstantiationService } from '../../../../../workbench/test/browser/workbenchTestServices.js';
 import { AgentsWindowMenus } from '../../../../browser/agentsWindowMenus.js';
 import { AutomationsModalCommands } from '../../browser/automationsModalActions.js';
-import { AutomationCommands } from '../../browser/automationCommands.js';
+import { AutomationCommands, handOffAutomationCatalogueRefresh, registerAutomationCatalogueRefresh, takeAutomationCatalogueRefreshHandOff } from '../../browser/automationCommands.js';
+import { NullLogService } from '../../../../../platform/log/common/log.js';
+import { ITelemetryService } from '../../../../../platform/telemetry/common/telemetry.js';
+import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { AutomationsModalWidget } from '../../browser/automationsModalWidget.js';
 import { createSampleSessionsManagementService } from '../../browser/automationsModalSampleCatalogue.js';
 import { LOCAL_AGENT_HOST_PROVIDER_ID } from '../../../../../platform/agentHost/common/agentHostConnectionsService.js';
@@ -167,23 +170,23 @@ suite('Automations modal table', () => {
 			button.click();
 		};
 		const clickCategory = (category: string) => {
-			const item = container.querySelector<HTMLElement>(`.automations-modal-nav-item[data-category="${category}"]`);
+			const item = container.querySelector<HTMLElement>(`.management-modal-nav-item[data-id="${category}"]`);
 			assert.ok(item, category);
 			item.click();
 		};
-		const names = () => [...container.querySelectorAll('.automations-modal-table .monaco-list-row')].map(row => row.querySelector('.automations-modal-cell')?.textContent);
+		const names = () => [...container.querySelectorAll('.management-modal-collection .monaco-list-row')].map(row => row.querySelector('.management-modal-cell')?.textContent);
 		const filter = (state: 'enabled' | 'disabled' | 'all') => {
-			const segment = container.querySelector<HTMLElement>(`.automations-modal-segment[data-filter="${state}"]`);
+			const segment = container.querySelector<HTMLElement>(`.management-modal-segment[data-segment="${state}"]`);
 			assert.ok(segment, state);
 			segment.click();
 		};
 		const sortBy = (label: string) => {
-			const header = [...container.querySelectorAll<HTMLElement>('.automations-modal-sort-header')].find(header => header.textContent === label);
+			const header = [...container.querySelectorAll<HTMLElement>('.management-modal-sort-header')].find(header => header.textContent === label);
 			assert.ok(header, label);
 			header.click();
 		};
 		const openContextMenu = (index: number) => {
-			const row = container.querySelectorAll<HTMLElement>('.automations-modal-table .monaco-list-row')[index];
+			const row = container.querySelectorAll<HTMLElement>('.management-modal-collection .monaco-list-row')[index];
 			assert.ok(row);
 			contextMenus.length = 0;
 			row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
@@ -212,7 +215,7 @@ suite('Automations modal table', () => {
 
 	/** The top bar's status items, each as its severity and text. */
 	function statusItems(container: HTMLElement): string[] {
-		return [...container.querySelectorAll('.automations-modal-topbar-status-item')].map(item => `${['progress', 'info', 'warning', 'error'].find(severity => item.classList.contains(severity))}: ${item.textContent}`);
+		return [...container.querySelectorAll('.management-modal-notice')].map(item => `${['progress', 'info', 'warning', 'error'].find(severity => item.classList.contains(severity))}: ${item.textContent}`);
 	}
 
 	/** The environments button's label, such as the connected remote count, or undefined while it is hidden. */
@@ -223,7 +226,7 @@ suite('Automations modal table', () => {
 
 	/** The actions the page header's toolbar shows. */
 	function pageActions(container: HTMLElement): (string | null | undefined)[] {
-		return [...container.querySelectorAll<HTMLElement>('.automations-modal-page-header .action-item')]
+		return [...container.querySelectorAll<HTMLElement>('.management-modal-header .action-item')]
 			.filter(item => item.getClientRects().length > 0)
 			.map(item => item.textContent || item.querySelector('[aria-label]')?.getAttribute('aria-label'));
 	}
@@ -311,7 +314,7 @@ suite('Automations modal table', () => {
 
 	test('empty modal owns its creation buttons without the cards contribution', async () => {
 		const { container, agentDrafts } = setup(false, []);
-		const create = container.querySelector<HTMLAnchorElement>('.automations-modal-actions .chat-pill-button');
+		const create = container.querySelector<HTMLAnchorElement>('.management-modal-actions .chat-pill-button');
 		assert.ok(create);
 		create.click();
 		await Promise.resolve();
@@ -327,8 +330,8 @@ suite('Automations modal table', () => {
 		const first = setup();
 		const second = setup();
 		first.container.querySelectorAll<HTMLElement>('.monaco-list-row')[1].click();
-		const detail = first.container.querySelector<HTMLElement>('.automations-modal-detail')!;
-		const shown = { visible: !detail.hidden, name: detail.querySelector('h3')?.textContent, otherHidden: second.container.querySelector<HTMLElement>('.automations-modal-detail')!.hidden };
+		const detail = first.container.querySelector<HTMLElement>('.management-modal-detail')!;
+		const shown = { visible: !detail.hidden, name: detail.querySelector('h3')?.textContent, otherHidden: second.container.querySelector<HTMLElement>('.management-modal-detail')!.hidden };
 		first.automations.automations.set(first.automations.automations.get().filter(automation => automation.id !== 'bravo'), undefined);
 		assert.deepStrictEqual({ shown, hiddenAfterRemoval: detail.hidden }, { shown: { visible: true, name: 'Bravo daily', otherHidden: true }, hiddenAfterRemoval: true });
 	});
@@ -343,7 +346,7 @@ suite('Automations modal table', () => {
 			{ id: 'one-continued', automationId: 'alpha', sessionResource: first.resource, status: 'completed', trigger: 'manual', startedAt: '2026-02-01T12:00:00Z' },
 			{ id: 'two', automationId: 'bravo', sessionResource: other.resource, status: 'completed', trigger: 'manual', startedAt: '2026-02-01T11:00:00Z' },
 		], undefined);
-		const rows = () => container.querySelectorAll<HTMLElement>('.automations-modal-table .monaco-list-row');
+		const rows = () => container.querySelectorAll<HTMLElement>('.management-modal-collection .monaco-list-row');
 		rows()[0].click();
 		const history = () => [...container.querySelectorAll('.automations-modal-history .session-title')].map(element => element.textContent);
 		const firstScope = history();
@@ -375,7 +378,7 @@ suite('Automations modal table', () => {
 			id: `run-${index}`, automationId: 'alpha', sessionResource: session.resource,
 			status: 'completed', trigger: 'manual', startedAt: new Date(Date.UTC(2026, 1, 1, 12, 31 - index)).toISOString(),
 		})), undefined);
-		const open = () => container.querySelector<HTMLElement>('.automations-modal-table .monaco-list-row')!.click();
+		const open = () => container.querySelector<HTMLElement>('.management-modal-collection .monaco-list-row')!.click();
 		const rows = () => container.querySelectorAll('.automations-modal-history .session-title').length;
 		open();
 		const initial = rows();
@@ -384,7 +387,7 @@ suite('Automations modal table', () => {
 		const moreLabel = more.getAttribute('aria-label');
 		more.click();
 		const secondPage = rows();
-		container.querySelectorAll<HTMLElement>('.automations-modal-table .monaco-list-row')[1].click();
+		container.querySelectorAll<HTMLElement>('.management-modal-collection .monaco-list-row')[1].click();
 		open();
 		const afterSwitch = rows();
 		container.querySelector<HTMLElement>('.automations-modal-history .automations-history-show-more')!.click();
@@ -400,7 +403,7 @@ suite('Automations modal table', () => {
 
 	test('selected details expose the prompt and read-only reason in Accessible View', () => {
 		const { container, widget, click } = setup(false, [tableAutomation('alpha', 'Alpha', { prompt: 'Selected instructions', readOnlyReason: 'Provider disconnected' })]);
-		container.querySelector<HTMLElement>('.automations-modal-table .monaco-list-row')!.click();
+		container.querySelector<HTMLElement>('.management-modal-collection .monaco-list-row')!.click();
 		const selected = widget.getAccessibilityContent();
 		click('Close Details');
 		assert.deepStrictEqual({
@@ -458,6 +461,51 @@ suite('Automations modal table', () => {
 		}
 	});
 
+	test('Switch to Previous View turns the modal off for the user and the cards view keeps the catalogue', async () => {
+		const services = store.add(new TestInstantiationService());
+		const writes: unknown[][] = [];
+		services.stub(IConfigurationService, new class extends TestConfigurationService {
+			override async updateValue(...args: unknown[]): Promise<void> { writes.push(args); }
+		}());
+		const commands: string[] = [];
+		services.stub(ICommandService, new class extends mock<ICommandService>() {
+			override async executeCommand<T>(id: string): Promise<T> {
+				commands.push(id);
+				return undefined as T;
+			}
+		}());
+		const events: string[] = [];
+		services.stub(ITelemetryService, new class extends mock<ITelemetryService>() {
+			override publicLog2(eventName: string): void { events.push(eventName); }
+		}());
+		try {
+			await services.invokeFunction(CommandsRegistry.getCommand(AutomationsModalCommands.switchToPreviousView.id)!.handler);
+			const automations = new TableAutomationService();
+			registerAutomationCatalogueRefresh(store.add(new DisposableStore()), automations, new NullLogService());
+			const cardsView = automations.refreshCalls;
+			registerAutomationCatalogueRefresh(store.add(new DisposableStore()), automations, new NullLogService());
+			assert.deepStrictEqual({ writes, commands, events, cardsView, nextView: automations.refreshCalls - cardsView }, {
+				writes: [['chat.automations.modal', false, ConfigurationTarget.USER]],
+				commands: ['sessionsView.manageAutomations'],
+				events: ['automation.switchedToPreviousView'],
+				cardsView: 0,
+				nextView: 1,
+			});
+		} finally {
+			takeAutomationCatalogueRefreshHandOff();
+		}
+	});
+
+	test('the modal skips its first refresh only when it takes over from the cards view', async () => {
+		handOffAutomationCatalogueRefresh();
+		const takingOver = setup();
+		const openedNormally = setup();
+		await timeout(0);
+		assert.deepStrictEqual({ takingOver: takingOver.automations.refreshCalls, openedNormally: openedNormally.automations.refreshCalls }, {
+			takingOver: 0, openedNormally: 1,
+		});
+	});
+
 	test('accepted Run stays disabled until history reconciles or the cards recovery conditions apply', async () => {
 		const { openContextMenu, automations, runs, container } = setup();
 		const menu = openContextMenu(0);
@@ -496,18 +544,18 @@ suite('Automations modal table', () => {
 
 	test('narrow layouts stack categories, catalogue and details without clipping controls', () => {
 		const { container, widget } = setup();
-		container.querySelector<HTMLElement>('.automations-modal-table .monaco-list-row')!.click();
+		container.querySelector<HTMLElement>('.management-modal-collection .monaco-list-row')!.click();
 		container.style.width = '400px';
 		widget.layout();
 		const root = container.querySelector<HTMLElement>('.automations-modal-widget')!;
 		const bounds = (selector: string) => container.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
-		const categories = bounds('.automations-modal-categories');
-		const catalogue = bounds('.automations-modal-content');
-		const details = bounds('.automations-modal-detail');
+		const categories = bounds('.management-modal-nav');
+		const catalogue = bounds('.management-modal-content');
+		const details = bounds('.management-modal-detail');
 		const narrow = {
 			stacked: categories.bottom <= catalogue.top && catalogue.bottom <= details.top,
 			noHorizontalClipping: root.scrollWidth <= root.clientWidth,
-			tableVisible: bounds('.automations-modal-table').height >= 100,
+			tableVisible: bounds('.management-modal-collection').height >= 100,
 		};
 		container.style.width = '1100px';
 		widget.layout();
@@ -519,7 +567,7 @@ suite('Automations modal table', () => {
 		const { container, automations, historyServices, click } = setup();
 		const session = createTestSession('Hydrated run', { status: SessionStatus.Completed }).session;
 		automations.runs.set([{ id: 'new', automationId: 'alpha', sessionResource: session.resource, status: 'completed', trigger: 'manual', startedAt: '2026-02-01T10:00:00Z' }], undefined);
-		container.querySelector<HTMLElement>('.automations-modal-table .monaco-list-row')!.click();
+		container.querySelector<HTMLElement>('.management-modal-collection .monaco-list-row')!.click();
 		const before = container.querySelector('.automations-modal-history-message')?.textContent;
 		historyServices.sessions.sessions = [session];
 		historyServices.sessionsChanged.fire({ added: [session], removed: [], changed: [] });
@@ -536,7 +584,7 @@ suite('Automations modal table', () => {
 		const { container, automations } = setup();
 		automations.runs.set([], undefined);
 		automations.catalogueState.set('unavailable', undefined);
-		container.querySelector<HTMLElement>('.automations-modal-table .monaco-list-row')!.click();
+		container.querySelector<HTMLElement>('.management-modal-collection .monaco-list-row')!.click();
 		const history = () => ({ hidden: container.querySelector<HTMLElement>('.automations-modal-history')!.hidden, message: container.querySelector('.automations-modal-history-message')?.textContent });
 		const unavailable = history();
 		automations.catalogueState.set('ready', undefined);
@@ -556,7 +604,7 @@ suite('Automations modal table', () => {
 		assert.deepStrictEqual({
 			existing: editDialogs[0].existing,
 			updates,
-			detailsHidden: container.querySelector<HTMLElement>('.automations-modal-detail')?.hidden,
+			detailsHidden: container.querySelector<HTMLElement>('.management-modal-detail')?.hidden,
 		}, { existing: automations.getAutomation('bravo'), updates: [], detailsHidden: true });
 	});
 
@@ -605,12 +653,12 @@ suite('Automations modal table', () => {
 		};
 		const snapshots: boolean[][] = [];
 		const capture = (label: string) => {
-			const row = container.querySelector<HTMLElement>('.automations-modal-table .monaco-list-row')!;
+			const row = container.querySelector<HTMLElement>('.management-modal-collection .monaco-list-row')!;
 			row.click();
 			// The table and panel show a colored status icon; the words are in their labels and the Accessible View.
 			snapshots.push([
 				row.getAttribute('aria-label')!.includes(label),
-				container.querySelector('.automations-modal-detail-content .automations-modal-status-row')!.getAttribute('aria-label')!.includes(label),
+				container.querySelector('.management-modal-detail-content .automations-modal-status-row')!.getAttribute('aria-label')!.includes(label),
 				widget.getAccessibilityContent().includes(`Last run: ${label}`),
 			]);
 		};
@@ -636,7 +684,7 @@ suite('Automations modal table', () => {
 		const session = createTestSession('Alpha run', { status: SessionStatus.NeedsInput }).session;
 		historyServices.sessions.sessions = [session];
 		automations.runs.set([{ id: 'run', automationId: 'alpha', sessionResource: session.resource, status: 'running', trigger: 'manual', startedAt: new Date().toISOString() }], undefined);
-		const row = container.querySelector<HTMLElement>('.automations-modal-table .monaco-list-row')!;
+		const row = container.querySelector<HTMLElement>('.management-modal-collection .monaco-list-row')!;
 		row.click();
 		assert.deepStrictEqual({
 			row: row.getAttribute('aria-label')!.includes('Last run: Needs input'),
@@ -647,7 +695,7 @@ suite('Automations modal table', () => {
 
 	test('the details keep focus on the same control when they re-render', () => {
 		const { container, automations } = setup(false, [tableAutomation('alpha', 'Alpha')]);
-		container.querySelector<HTMLElement>('.automations-modal-table .monaco-list-row')!.click();
+		container.querySelector<HTMLElement>('.management-modal-collection .monaco-list-row')!.click();
 		const edit = () => container.querySelector<HTMLElement>('.automations-modal-detail-actions [data-focus-key="edit"]')!;
 		const before = edit();
 		before.focus();
@@ -657,7 +705,7 @@ suite('Automations modal table', () => {
 
 	test('the details panel menu leaves out its Run now and Edit buttons and uses On and Off wording', () => {
 		const { container, menuService, contextMenus } = setup();
-		container.querySelectorAll<HTMLElement>('.automations-modal-table .monaco-list-row')[1].click();
+		container.querySelectorAll<HTMLElement>('.management-modal-collection .monaco-list-row')[1].click();
 		[...container.querySelectorAll<HTMLElement>('.automations-modal-detail-actions .monaco-button')].at(-1)!.click();
 		const menu = contextMenus.at(-1)!;
 		const actions = getFlatActionBarActions(menuService.getMenuActions(menu.menuId!, menu.contextKeyService!, menu.menuActionOptions)).filter(action => action.id !== 'vs.actions.separator');
@@ -669,10 +717,10 @@ suite('Automations modal table', () => {
 		automations.runs.set([], undefined);
 		const snapshots = (['loading', 'error', 'unavailable', 'ready'] as const).map(state => {
 			automations.historyState.set(state, undefined);
-			const row = container.querySelector<HTMLElement>('.automations-modal-table .monaco-list-row')!;
+			const row = container.querySelector<HTMLElement>('.management-modal-collection .monaco-list-row')!;
 			row.click();
 			return {
-				lastRun: row.querySelectorAll('.automations-modal-cell')[3].textContent,
+				lastRun: row.querySelectorAll('.management-modal-cell')[3].textContent,
 				never: widget.getAccessibilityContent().includes('Last run: Never'),
 				canChange: !row.querySelector('[role="switch"]')!.hasAttribute('disabled'),
 			};
@@ -685,7 +733,7 @@ suite('Automations modal table', () => {
 		]);
 		const incompleteCatalogue = (['error', 'loading', 'unavailable'] as const).map(state => {
 			automations.catalogueState.set(state, undefined);
-			return container.querySelectorAll('.automations-modal-table .automations-modal-cell')[3].textContent;
+			return container.querySelectorAll('.management-modal-collection .management-modal-cell')[3].textContent;
 		});
 		assert.deepStrictEqual(incompleteCatalogue, ['Unknown', 'Unknown', 'Unknown']);
 	});
@@ -695,7 +743,7 @@ suite('Automations modal table', () => {
 		filter('all');
 		widget.localizeEnabledLabels();
 		// The Enabled column doesn't sort: the Enabled and Disabled filters sort out the switches instead.
-		const header = [...container.querySelectorAll<HTMLElement>('.automations-modal-table .monaco-table-th')].find(header => header.textContent === 'Enabled');
+		const header = [...container.querySelectorAll<HTMLElement>('.management-modal-collection .monaco-table-th')].find(header => header.textContent === 'Enabled');
 		filter('disabled');
 		const disabled = names();
 		filter('enabled');
@@ -771,8 +819,8 @@ suite('Automations modal table', () => {
 			rootIsModal: first.contextKeyService.getContextKeyValue('automationsModal') === true,
 			secondCanDelete: secondContext.getContextKeyValue('automationModalRowCanDelete'),
 		}, {
-			firstOptions: ['sessions.automations.refresh', 'sessions.automations.toggleShowSharedByOthers'],
-			secondOptions: ['sessions.automations.refresh'],
+			firstOptions: ['sessions.automations.refresh', 'sessions.automations.toggleShowSharedByOthers', 'sessions.automations.modal.switchToPreviousView'],
+			secondOptions: ['sessions.automations.refresh', 'vs.actions.separator', 'sessions.automations.modal.switchToPreviousView'],
 			rootIsModal: false,
 			secondCanDelete: true,
 		});
@@ -815,7 +863,7 @@ suite('Automations modal table', () => {
 		const toolbar = getFlatActionBarActions(menuService.getMenuActions(AgentsWindowMenus.AutomationsModalToolbar, context));
 		const options = toolbar.find(action => action instanceof SubmenuItemAction && action.item.submenu === AgentsWindowMenus.AutomationsModalViewOptions);
 		assert.ok(options instanceof SubmenuItemAction);
-		assert.deepStrictEqual(options.actions.map(action => action.id), ['test.localViewOption']);
+		assert.deepStrictEqual(options.actions.map(action => action.id), ['test.localViewOption', 'vs.actions.separator', 'sessions.automations.modal.switchToPreviousView']);
 	});
 
 	test('three definitions share real metadata, stable sorting and text/category filters', () => {
@@ -862,10 +910,10 @@ suite('Automations modal table', () => {
 		automations.unavailableProviders.set([{ id: 'local', label: 'This Computer', unavailableReasonCode: 'disconnected' }], undefined);
 		automations.catalogueState.set('unavailable', undefined);
 		assert.deepStrictEqual({
-			disabled: [...container.querySelectorAll('.automations-modal-table [role="switch"]')].every(element => element.hasAttribute('disabled')),
+			disabled: [...container.querySelectorAll('.management-modal-collection [role="switch"]')].every(element => element.hasAttribute('disabled')),
 			rows: container.querySelectorAll('.monaco-list-row').length,
 			reason: widget.getAccessibilityContent().includes('disconnected'),
-			message: container.querySelector('.automations-modal-message')?.textContent,
+			message: container.querySelector('.management-modal-collection-status')?.textContent,
 			warnings: statusItems(container),
 		}, { disabled: true, rows: 3, reason: false, message: '3 automations found', warnings: [] });
 	});
@@ -880,7 +928,7 @@ suite('Automations modal table', () => {
 		const disconnected: IAutomationProviderDescriptor = { id: 'wsl', label: 'WSL', unavailableReasonCode: 'disconnected' };
 		const states: { items: string[]; message: string | null | undefined }[] = [];
 		// The top bar shows the problems; the message only counts what is listed.
-		const capture = () => states.push({ items: statusItems(container), message: container.querySelector('.automations-modal-message')?.textContent });
+		const capture = () => states.push({ items: statusItems(container), message: container.querySelector('.management-modal-collection-status')?.textContent });
 		automations.catalogueState.set('unavailable', undefined);
 		automations.unavailableProviders.set([disconnected], undefined);
 		capture();
@@ -1009,7 +1057,7 @@ suite('Automations modal table', () => {
 		const { container, widget } = setup();
 		container.style.width = '400px';
 		widget.layout();
-		const viewport = container.querySelector<HTMLElement>('.automations-modal-table-viewport');
+		const viewport = container.querySelector<HTMLElement>('.management-modal-collection-viewport');
 		const header = [...container.querySelectorAll<HTMLElement>('.monaco-table-th')].at(-1);
 		const cell = container.querySelector<HTMLElement>('.monaco-list-row .monaco-table-td:last-child');
 		assert.ok(viewport && header && cell);
@@ -1040,15 +1088,15 @@ suite('Automations modal table', () => {
 		]);
 		fixture.automations.locked.add('once').add('remote');
 		fixture.automations.unavailableProviders.set([{ id: 'remote', label: 'Dev Box', unavailableReasonCode: 'disconnected' }], undefined);
-		const row = (name: string) => [...fixture.container.querySelectorAll<HTMLElement>('.automations-modal-table .monaco-list-row')].find(row => row.querySelector('.automations-modal-cell')?.textContent === name);
+		const row = (name: string) => [...fixture.container.querySelectorAll<HTMLElement>('.management-modal-collection .monaco-list-row')].find(row => row.querySelector('.management-modal-cell')?.textContent === name);
 		return { ...fixture, row };
 	}
 
 	test('an automation whose details are open stays listed when its state changes, until the filter changes', async () => {
 		const { container, names, openContextMenu, filter } = setup(true);
-		container.querySelector<HTMLElement>('.automations-modal-table .monaco-list-row')!.click();
+		container.querySelector<HTMLElement>('.management-modal-collection .monaco-list-row')!.click();
 		await openContextMenu(0).getActions().find(action => action.id === AutomationCommands.disable.id)!.run();
-		const detail = container.querySelector<HTMLElement>('.automations-modal-detail')!;
+		const detail = container.querySelector<HTMLElement>('.management-modal-detail')!;
 		const turnedOff = { names: names(), open: !detail.hidden, title: detail.querySelector('h3')?.textContent };
 		filter('enabled');
 		assert.deepStrictEqual({ turnedOff, refiltered: { names: names(), open: !detail.hidden } }, {
@@ -1059,7 +1107,7 @@ suite('Automations modal table', () => {
 
 	test('state filter starts on Enabled, counts what can still run and never changes an automation', () => {
 		const { container, names, filter, commands, updates } = setupStates();
-		const segments = () => [...container.querySelectorAll('.automations-modal-segment')].map(segment => `${segment.textContent} ${segment.getAttribute('aria-checked')}`);
+		const segments = () => [...container.querySelectorAll('.management-modal-segment')].map(segment => `${segment.textContent} ${segment.getAttribute('aria-checked')}`);
 		const initial = { segments: segments(), names: names() };
 		filter('disabled');
 		const disabled = names();
@@ -1105,10 +1153,10 @@ suite('Automations modal table', () => {
 				filter('disabled');
 				const disabled = names();
 				filter('all');
-				return { segments: [...container.querySelectorAll('.automations-modal-segment')].map(segment => segment.textContent), enabled, disabled };
+				return { segments: [...container.querySelectorAll('.management-modal-segment')].map(segment => segment.textContent), enabled, disabled };
 			};
 			const before = view();
-			const expired = [...container.querySelectorAll<HTMLElement>('.automations-modal-table .monaco-list-row')].find(row => row.querySelector('.automations-modal-cell')?.textContent === 'Expired remote');
+			const expired = [...container.querySelectorAll<HTMLElement>('.management-modal-collection .monaco-list-row')].find(row => row.querySelector('.management-modal-cell')?.textContent === 'Expired remote');
 			const expiredSwitch = expired?.querySelector<HTMLElement>('[role="switch"]');
 			const saved = { checked: expiredSwitch?.getAttribute('aria-checked'), disabled: expiredSwitch?.hasAttribute('disabled'), label: expiredSwitch?.getAttribute('aria-label') };
 			// The other end date passes while the modal stays open; the clock's next tick moves it.
@@ -1135,14 +1183,14 @@ suite('Automations modal table', () => {
 		], undefined);
 		filter('all');
 		// Enabled has no sort control (the filters sort out the switches) and the actions column has no title.
-		const headers = () => [...container.querySelectorAll<HTMLElement>('.automations-modal-table .monaco-table-th')]
+		const headers = () => [...container.querySelectorAll<HTMLElement>('.management-modal-collection .monaco-table-th')]
 			.map(header => `${header.textContent || header.getAttribute('aria-label')}:${header.getAttribute('aria-sort') ?? '-'}:${header.querySelector('button')?.tabIndex ?? '-'}`);
 		const initial = headers();
 		sortBy('Last run');
 		const newest = { names: names(), headers: headers() };
 		sortBy('Last run');
 		const oldest = names();
-		const lastRun = [...container.querySelectorAll<HTMLElement>('.automations-modal-sort-header')].find(header => header.textContent === 'Last run')!;
+		const lastRun = [...container.querySelectorAll<HTMLElement>('.management-modal-sort-header')].find(header => header.textContent === 'Last run')!;
 		const press = (element: Element, keyCode: number) => {
 			const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true });
 			Object.defineProperty(event, 'keyCode', { get: () => keyCode });
@@ -1153,7 +1201,7 @@ suite('Automations modal table', () => {
 		press(lastRun, 39);
 		const focused = dom.getActiveElement();
 		const enter = press(focused!, 13);
-		const header = container.querySelector('.automations-modal-table .monaco-table-th')!;
+		const header = container.querySelector('.management-modal-collection .monaco-table-th')!;
 		assert.deepStrictEqual({
 			initial, newest, oldest, focused: focused?.textContent,
 			enter: { names: names(), sorted: headers().filter(header => /:(a|de)scending:/.test(header)), handled: enter.defaultPrevented },
@@ -1206,7 +1254,7 @@ suite('Automations modal table', () => {
 		const devBox: IRemoteAgentHostEntry = { name: 'Dev Box', connection: { type: RemoteAgentHostEntryType.Tunnel, tunnelId: 'dev-box', clusterId: 'test' } };
 		const { container, automations, configurationService } = setup(false, undefined, new TableRemoteService([devBox]));
 		await enableRemoteManagement(configurationService);
-		container.querySelector<HTMLElement>('.automations-modal-nav-item[data-page="runs"]')!.click();
+		container.querySelector<HTMLElement>('.management-modal-nav-item[data-id="runs"]')!.click();
 		const page = container.querySelector<HTMLElement>('.automations-modal-runs-page')!;
 		// Refresh, and the environments button that offers Manage Remotes, stay in the automations page's top bar.
 		const sessions = () => ({
@@ -1220,7 +1268,7 @@ suite('Automations modal table', () => {
 		const recovered = sessions();
 		automations.catalogueState.set('unavailable', undefined);
 		const incomplete = sessions();
-		assert.deepStrictEqual({ settled, failed, recovered, incomplete, topbarHidden: container.querySelector<HTMLElement>('.automations-modal-topbar')!.hidden }, {
+		assert.deepStrictEqual({ settled, failed, recovered, incomplete, topbarHidden: container.querySelector<HTMLElement>('.management-modal-filters')!.hidden }, {
 			settled: { message: 'These sessions aren\'t available yet.', actions: [] },
 			failed: { message: 'Sessions couldn\'t be refreshed. Showing the sessions available.', actions: [] },
 			recovered: { message: 'These sessions aren\'t available yet.', actions: [] },
@@ -1287,7 +1335,7 @@ suite('Automations modal table', () => {
 		await timeout(100);
 		const whileStarting = { dispatched: runs.map(run => run.id), disabled: runAgain()!.classList.contains('disabled') };
 		// One-time automations leave the table, so their sessions are reached from Session history.
-		container.querySelector<HTMLElement>('.automations-modal-nav-item[data-page="runs"]')!.click();
+		container.querySelector<HTMLElement>('.management-modal-nav-item[data-id="runs"]')!.click();
 		await timeout(100);
 		const onceRunAgain = () => [...container.querySelectorAll<HTMLElement>('.automations-modal-runs-page .monaco-list-row')]
 			.find(row => row.querySelector('.session-title')?.textContent === 'Once failed')?.querySelector<HTMLElement>('.action-label.codicon-refresh');
@@ -1304,7 +1352,7 @@ suite('Automations modal table', () => {
 	test('Show more sits at the end of a clamped prompt and Show less follows the full text', () => {
 		const prompt = Array.from({ length: 12 }, (_, index) => `Step ${index + 1}: check the release notes, open issues and failing builds, then summarize what changed.`).join(' ');
 		const { container } = setup(false, [tableAutomation('long', 'Long prompt', { prompt })]);
-		container.querySelector<HTMLElement>('.automations-modal-table .monaco-list-row')!.click();
+		container.querySelector<HTMLElement>('.management-modal-collection .monaco-list-row')!.click();
 		const paragraph = () => container.querySelector<HTMLElement>('.automations-modal-detail-prompt p')!;
 		const toggle = () => paragraph().querySelector<HTMLElement>('.automations-modal-prompt-toggle')!;
 		const state = () => ({ clamped: paragraph().classList.contains('clamped'), text: toggle().textContent, expanded: toggle().getAttribute('aria-expanded'), first: paragraph().firstChild === toggle(), last: paragraph().lastChild === toggle() });
@@ -1321,12 +1369,12 @@ suite('Automations modal table', () => {
 	test('details hide Latest result and the sessions list until there is something to show, but not while loading', () => {
 		const { container, automations, historyServices } = setup(false, [tableAutomation('alpha', 'Alpha')]);
 		automations.runs.set([], undefined);
-		container.querySelector<HTMLElement>('.automations-modal-table .monaco-list-row')!.click();
+		container.querySelector<HTMLElement>('.management-modal-collection .monaco-list-row')!.click();
 		const sections = () => {
 			const history = container.querySelector<HTMLElement>('.automations-modal-history')!;
 			return {
 				// The latest run's results follow its status, as links to what the run made.
-				results: container.querySelector<HTMLElement>('.automations-modal-detail-content .automations-modal-results')?.hidden,
+				results: container.querySelector<HTMLElement>('.management-modal-detail-content .automations-modal-results')?.hidden,
 				history: history.hidden,
 				message: container.querySelector('.automations-modal-history-message')?.textContent,
 			};
@@ -1347,9 +1395,9 @@ suite('Automations modal table', () => {
 
 	test('Session history and Templates lead the sidebar, and only the current page is pressed', () => {
 		const { container, clickCategory } = openModal();
-		const sidebar = () => [...container.querySelectorAll<HTMLElement>('.automations-modal-categories > *')].map(item => item.classList.contains('automations-modal-nav-separator')
+		const sidebar = () => [...container.querySelectorAll<HTMLElement>('.management-modal-nav > *')].map(item => item.classList.contains('management-modal-nav-separator')
 			? 'separator'
-			: `${item.querySelector('.automations-modal-nav-label')?.textContent}: ${item.getAttribute('aria-pressed')}`);
+			: `${item.querySelector('.management-modal-nav-label')?.textContent}: ${item.getAttribute('aria-pressed')}`);
 		const opened = sidebar();
 		clickCategory('all');
 		assert.deepStrictEqual({ opened, allAutomations: sidebar() }, {
@@ -1362,10 +1410,10 @@ suite('Automations modal table', () => {
 		const landing = ({ container, widget }: ReturnType<typeof openModal>) => {
 			widget.focus();
 			const focused = dom.getActiveElement();
-			const detail = container.querySelector<HTMLElement>('.automations-modal-detail')!;
+			const detail = container.querySelector<HTMLElement>('.management-modal-detail')!;
 			return {
 				page: widget.domNode.dataset.page,
-				heading: container.querySelector('.automations-modal-page-titles h2')?.textContent,
+				heading: container.querySelector('.management-modal-titles h2')?.textContent,
 				details: detail.hidden ? undefined : detail.querySelector('h3')?.textContent,
 				focused: focused?.getAttribute('aria-label') ?? focused?.textContent,
 			};
@@ -1373,7 +1421,7 @@ suite('Automations modal table', () => {
 		const first = openModal();
 		const opened = landing(first);
 		first.clickCategory('personal');
-		first.container.querySelector<HTMLElement>('.automations-modal-table .monaco-list-row')!.click();
+		first.container.querySelector<HTMLElement>('.management-modal-collection .monaco-list-row')!.click();
 		const second = openModal();
 		second.widget.restoreViewState(first.widget.getViewState());
 		// Session history and Templates have no search, so their item in the sidebar takes focus.
@@ -1423,8 +1471,8 @@ suite('Automations modal table', () => {
 		const session = createTestSession('Alpha run', { resourceId: 'local/alpha-run', status: SessionStatus.Completed }).session;
 		historyServices.sessions.sessions = [session];
 		automations.runs.set([{ id: 'run', automationId: 'alpha', sessionResource: session.resource, status: 'completed', trigger: 'manual', startedAt: '2026-02-01T10:00:00Z' }], undefined);
-		const sessionHistory = container.querySelector<HTMLElement>('.automations-modal-nav-item[data-page="runs"]');
-		const search = container.querySelector<HTMLElement>('.automations-modal-search input');
+		const sessionHistory = container.querySelector<HTMLElement>('.management-modal-nav-item[data-id="runs"]');
+		const search = container.querySelector<HTMLElement>('.management-modal-search input');
 		const list = () => container.querySelector<HTMLElement>('.automations-modal-runs-page .monaco-list');
 		const focused = () => {
 			const active = dom.getActiveElement();

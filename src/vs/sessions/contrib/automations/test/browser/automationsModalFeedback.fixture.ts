@@ -119,22 +119,22 @@ async function render(ctx: ComponentFixtureContext, state: FeedbackState): Promi
 	widget.layout();
 	if (sessionsError) {
 		automations.historyState.set('error', undefined);
-		ctx.container.querySelector<HTMLElement>('.automations-modal-nav-item[data-page="runs"]')?.click();
+		ctx.container.querySelector<HTMLElement>('.management-modal-nav-item[data-id="runs"]')?.click();
 		await waitForFixtureDomCondition(ctx.container, () => !!ctx.container.querySelector('.automations-modal-runs-page:not([hidden]) .session-title'), ctx.disposableStore);
 		widget.layout();
 		return;
 	}
 	// The modal opens on Session history; the other states show the catalogue.
-	ctx.container.querySelector<HTMLElement>('.automations-modal-nav-item[data-category="all"]')?.click();
+	ctx.container.querySelector<HTMLElement>('.management-modal-nav-item[data-id="all"]')?.click();
 	widget.layout();
 	if (state === 'catalogue') {
 		return;
 	}
-	ctx.container.querySelector<HTMLElement>('.automations-modal-segment[data-filter="all"]')?.click();
-	const select = (name: string) => [...ctx.container.querySelectorAll<HTMLElement>('.automations-modal-table .monaco-list-row')]
-		.find(row => row.querySelector('.automations-modal-cell')?.textContent === name)!.click();
+	ctx.container.querySelector<HTMLElement>('.management-modal-segment[data-segment="all"]')?.click();
+	const select = (name: string) => [...ctx.container.querySelectorAll<HTMLElement>('.management-modal-collection .monaco-list-row')]
+		.find(row => row.querySelector('.management-modal-cell')?.textContent === name)!.click();
 	// A real click also focuses the table, so the clicked row shows the focus outline.
-	const focusTable = () => ctx.focus(ctx.container.querySelector<HTMLElement>('.automations-modal-table .monaco-list')!);
+	const focusTable = () => ctx.focus(ctx.container.querySelector<HTMLElement>('.management-modal-collection .monaco-list')!);
 	// Point at the newest session, whose row shows its actions.
 	const hoverNewestSession = async () => {
 		await waitForFixtureDomCondition(ctx.container, () => !!ctx.container.querySelector('.automations-modal-history .session-title'), ctx.disposableStore);
@@ -146,15 +146,15 @@ async function render(ctx: ComponentFixtureContext, state: FeedbackState): Promi
 		focusTable();
 	} else if (state === 'ranOnce') {
 		// One-time automations leave the table, so their newest failed session is first on Session history.
-		ctx.container.querySelector<HTMLElement>('.automations-modal-nav-item[data-page="runs"]')?.click();
+		ctx.container.querySelector<HTMLElement>('.management-modal-nav-item[data-id="runs"]')?.click();
 		await hoverNewestSession();
 	} else if (state === 'neverRan') {
 		select('Dependency audit');
-		await waitForFixtureDomCondition(ctx.container, () => ctx.container.querySelector('.automations-modal-detail:not([hidden]) .automations-modal-panel-title')?.textContent === 'Dependency audit', ctx.disposableStore);
+		await waitForFixtureDomCondition(ctx.container, () => ctx.container.querySelector('.management-modal-detail:not([hidden]) .management-modal-panel-title')?.textContent === 'Dependency audit', ctx.disposableStore);
 		focusTable();
 	} else if (state === 'ended') {
 		select('Code freeze reminder');
-		await waitForFixtureDomCondition(ctx.container, () => ctx.container.querySelector('.automations-modal-detail:not([hidden]) .automations-modal-panel-title')?.textContent === 'Code freeze reminder'
+		await waitForFixtureDomCondition(ctx.container, () => ctx.container.querySelector('.management-modal-detail:not([hidden]) .management-modal-panel-title')?.textContent === 'Code freeze reminder'
 			&& !!ctx.container.querySelector('.automations-modal-history .session-title'), ctx.disposableStore);
 		focusTable();
 	}

@@ -73,6 +73,8 @@ import { onboardingScenarioRegistry } from '../../../../../workbench/contrib/onb
 import { OnboardingOutcome } from '../../../../../workbench/contrib/onboarding/common/onboardingScenario.js';
 import { IOnboardingScenarioService } from '../../../../../workbench/contrib/onboarding/common/onboardingScenarioService.js';
 import { ICustomViewDescriptor, ICustomViewService } from '../../../../../workbench/contrib/sessions/browser/customView.js';
+import { AUTOMATIONS_CUSTOM_VIEW_ID } from '../../../../../workbench/contrib/sessions/browser/automationsConstants.js';
+import { takeAutomationCatalogueRefreshHandOff } from '../../../automations/browser/automationCommands.js';
 import { IAgentWorkbenchLayoutService } from '../../../../browser/workbench.js';
 import { ISessionsService } from '../../../../../workbench/contrib/sessions/browser/sessionsService.js';
 import { IChat, ISession, SessionStatus, SessionTypeAuthRequirement } from '../../../../../workbench/services/sessions/common/session.js';
@@ -4323,7 +4325,7 @@ suite('AutomationsCardsWidget', () => {
 		});
 	});
 
-	test('exports to a local file on desktop without waiting on a remote window default, to that default on the web, and cancelling writes nothing', async () => {
+	test('with the Automations modal, exports to a local file on desktop without waiting on a remote window default, to that default on the web, and cancelling writes nothing', async () => {
 		const writes: { path: string; content: string }[] = [];
 		const defaultPathSchemes: (string | undefined)[] = [];
 		const dialogs: { defaultUri: string | undefined; availableFileSystems: readonly string[] | undefined }[] = [];
@@ -4335,7 +4337,9 @@ suite('AutomationsCardsWidget', () => {
 				return upcastPartial<IFileStatWithMetadata>({ resource });
 			}
 		}();
-		const { dialogService, instantiationService } = setup('archive', NullHoverService, fileService);
+		const { configurationService, dialogService, instantiationService } = setup('archive', NullHoverService, fileService);
+		// With chat.automations.modal off, Export uses the window's default folder as it always has (the test above).
+		await configurationService.setUserConfiguration(AUTOMATIONS_MODAL_SETTING, true);
 		instantiationService.stub(IFileDialogService, new class extends mock<IFileDialogService>() {
 			override defaultFilePath(scheme?: string): Promise<URI> {
 				defaultPathSchemes.push(scheme);
@@ -8032,7 +8036,7 @@ suite('AutomationsCardsWidget', () => {
 suite('AutomationsCustomViewContribution — context key', () => {
 	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
 
-	function setup(automationsEnabled = true, modal?: boolean, configuredEnabled = automationsEnabled) {
+	function setup(automationsEnabled = true, modal?: boolean, configuredEnabled = automationsEnabled, activeView?: string) {
 		const automationService = new FakeAutomationService();
 		const contextKeyService = new MockContextKeyService();
 		ChatAutomationsEnabledContext.bindTo(contextKeyService).set(automationsEnabled);
@@ -8043,22 +8047,29 @@ suite('AutomationsCustomViewContribution — context key', () => {
 		instantiationService.stub(IConfigurationService, configurationService);
 		let registrations = 0;
 		let unregisters = 0;
+		const calls: string[] = [];
 		instantiationService.stub(IStorageService, disposables.add(new InMemoryStorageService()));
 		instantiationService.stub(IContextKeyService, contextKeyService);
 		instantiationService.stub(ICustomViewService, new class extends mock<ICustomViewService>() {
-			override readonly activeCustomView = constObservable(undefined);
+			override readonly activeCustomView = constObservable<ICustomViewDescriptor | undefined>(activeView ? upcastPartial<ICustomViewDescriptor>({ id: activeView }) : undefined);
 			override registerCustomView(_descriptor: ICustomViewDescriptor, options?: { readonly restore?: boolean }) {
 				registrations++;
 				restore = options?.restore;
 				return toDisposable(() => unregisters++);
 			}
-			override hideCustomView() { }
+			override hideCustomView() { calls.push('hide'); }
+		}());
+		instantiationService.stub(ICommandService, new class extends mock<ICommandService>() {
+			override async executeCommand<T>(id: string): Promise<T> {
+				calls.push(id);
+				return undefined as T;
+			}
 		}());
 		instantiationService.stub(IActionViewItemService, new class extends mock<IActionViewItemService>() {
 			override register() { return { dispose() { } }; }
 		}());
 		const contribution = disposables.add(instantiationService.createInstance(AutomationsCustomViewContribution));
-		return { automationService, contextKeyService, contribution, restore, configurationService, get registrations() { return registrations; }, get unregisters() { return unregisters; } };
+		return { automationService, contextKeyService, contribution, restore, configurationService, calls, get registrations() { return registrations; }, get unregisters() { return unregisters; } };
 	}
 
 	test('AutomationsHasItemsContext follows the automations observable (empty → non-empty → empty)', () => {
@@ -8100,6 +8111,27 @@ suite('AutomationsCustomViewContribution — context key', () => {
 		assert.deepStrictEqual({ before, unregisters: off.unregisters, refreshes: off.automationService.refreshCalls }, {
 			before: [1, 1, 0], unregisters: 1, refreshes: 0,
 		});
+	});
+
+	test('turning the modal on while the cards view shows opens the modal in its place and keeps the catalogue', async () => {
+		const showing = setup(true, false, true, AUTOMATIONS_CUSTOM_VIEW_ID);
+		const elsewhere = setup(true, false);
+		try {
+			for (const target of [showing, elsewhere]) {
+				await target.configurationService.setUserConfiguration(AUTOMATIONS_MODAL_SETTING, true);
+				target.configurationService.onDidChangeConfigurationEmitter.fire({
+					affectsConfiguration: key => key === AUTOMATIONS_MODAL_SETTING,
+					affectedKeys: new Set([AUTOMATIONS_MODAL_SETTING]),
+					change: { keys: [AUTOMATIONS_MODAL_SETTING], overrides: [] },
+					source: ConfigurationTarget.USER,
+				});
+			}
+			assert.deepStrictEqual({ showing: showing.calls, elsewhere: elsewhere.calls, handedOff: takeAutomationCatalogueRefreshHandOff(), refreshes: showing.automationService.refreshCalls }, {
+				showing: ['hide', 'sessionsView.manageAutomations'], elsewhere: [], handedOff: true, refreshes: 0,
+			});
+		} finally {
+			takeAutomationCatalogueRefreshHandOff();
+		}
 	});
 
 	test('manage command opts into a required singleton modal only for ON', async () => {

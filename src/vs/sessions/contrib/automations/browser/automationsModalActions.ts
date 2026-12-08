@@ -5,18 +5,24 @@
 
 import { IAction, IActionRunner } from '../../../../base/common/actions.js';
 import { Codicon } from '../../../../base/common/codicons.js';
+import { status } from '../../../../base/browser/ui/aria/aria.js';
 import { IActionViewItem } from '../../../../base/browser/ui/actionbar/actionbar.js';
 import { IActionViewItemOptions } from '../../../../base/browser/ui/actionbar/actionViewItems.js';
 import { localize, localize2 } from '../../../../nls.js';
 import { SubmenuEntryActionViewItem } from '../../../../platform/actions/browser/menuEntryActionViewItem.js';
 import { Action2, MenuItemAction, MenuRegistry, registerAction2, SubmenuItemAction } from '../../../../platform/actions/common/actions.js';
+import { ICommandService } from '../../../../platform/commands/common/commands.js';
+import { ConfigurationTarget, IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { ContextKeyExpr, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
+import { ITelemetryService } from '../../../../platform/telemetry/common/telemetry.js';
 import { ChatContextKeys } from '../../../../workbench/contrib/chat/common/actions/chatContextKeys.js';
 import { CHAT_CLOUD_AUTOMATIONS_ENABLED_SETTING, ChatAutomationsEnabledContext } from '../../../../workbench/contrib/chat/common/automations/automationsEnabled.js';
 import { AgentsWindowMenus } from '../../../browser/agentsWindowMenus.js';
 import { AutomationHeaderButtonActionViewItem, AutomationHeaderSplitButtonActionViewItem } from './automationActionViewItems.js';
-import { AutomationCommands } from './automationCommands.js';
+import { AutomationCommands, handOffAutomationCatalogueRefresh } from './automationCommands.js';
+import { AUTOMATIONS_MODAL_SETTING } from './automationsEditorInput.js';
+import { logAutomationSwitchedToPreviousView } from './automationTelemetry.js';
 import { AutomationRerunBlockedState, getAutomationRerunBlockedReason } from './automationsModalPresentation.js';
 import { IAutomationDescriptor } from '../../../../workbench/contrib/chat/common/automations/automation.js';
 import { SessionItemIsAutomationContext, SessionItemIsInSessionsListContext } from '../../../../workbench/contrib/sessions/browser/views/sessionsListCommon.js';
@@ -25,8 +31,6 @@ import { HIDE_AUTOMATION_SESSION_FROM_LIST_COMMAND_ID, SHOW_AUTOMATION_SESSION_I
 
 export const AutomationsModalContext = new RawContextKey<boolean>('automationsModal', false);
 export const AutomationsModalHasOthersContext = new RawContextKey<boolean>('automationsModalHasOthers', false);
-/** The details panel or a form stacked on it is open, so Escape closes that first. */
-export const AutomationsModalPanelOpenContext = new RawContextKey<boolean>('automationsModalPanelOpen', false);
 export const AutomationModalRowEnabledContext = new RawContextKey<boolean>('automationModalRowEnabled', false);
 export const AutomationModalRowCanUpdateContext = new RawContextKey<boolean>('automationModalRowCanUpdate', false);
 export const AutomationModalRowCanDeleteContext = new RawContextKey<boolean>('automationModalRowCanDelete', false);
@@ -83,6 +87,11 @@ export const AutomationsModalCommands = {
 		id: 'sessions.automations.modal.runAgain',
 		title: localize2('automations.modal.runAgain', "Run Again"),
 		icon: Codicon.refresh,
+	},
+	switchToPreviousView: {
+		id: 'sessions.automations.modal.switchToPreviousView',
+		title: localize2('automations.modal.switchToPreviousView', "Switch to Previous View"),
+		precondition: modalEnabled,
 	},
 };
 
@@ -199,6 +208,29 @@ MenuRegistry.appendMenuItem(AgentsWindowMenus.AutomationsModalViewOptions, {
 	command: AutomationCommands.showSharedByOthers,
 	group: '1_state', order: 1, when: ContextKeyExpr.and(cloudEnabled, AutomationsModalHasOthersContext),
 });
+
+/**
+ * Turns the modal off in the user's settings, so the cards and history view takes over in place. That view keeps the
+ * catalogue the modal kept current instead of loading it again.
+ */
+registerAction2(class extends Action2 {
+	constructor() {
+		super({
+			...AutomationsModalCommands.switchToPreviousView,
+			menu: { id: AgentsWindowMenus.AutomationsModalViewOptions, group: '4_manage', order: 1, when: modalEnabled },
+		});
+	}
+
+	override async run(accessor: ServicesAccessor): Promise<void> {
+		const configurationService = accessor.get(IConfigurationService);
+		const commandService = accessor.get(ICommandService);
+		logAutomationSwitchedToPreviousView(accessor.get(ITelemetryService));
+		handOffAutomationCatalogueRefresh();
+		await configurationService.updateValue(AUTOMATIONS_MODAL_SETTING, false, ConfigurationTarget.USER);
+		await commandService.executeCommand('sessionsView.manageAutomations');
+		status(localize('automations.modal.switchedToPreviousView', "Switched to the cards and history view."));
+	}
+});
 MenuRegistry.appendMenuItem(AgentsWindowMenus.AutomationsModalRowContext, {
 	command: { ...AutomationCommands.disable, title: localize2('automations.modal.turnOff', "Turn Off"), precondition: ContextKeyExpr.and(modalEnabled, AutomationModalRowCanUpdateContext) },
 	group: '1_state', order: 1, when: ContextKeyExpr.and(modalEnabled, AutomationModalRowEnabledContext),
@@ -227,7 +259,7 @@ export function createAutomationsModalActionViewItem(action: IAction, options: I
 	if (action instanceof SubmenuItemAction) {
 		return instantiationService.createInstance(SubmenuEntryActionViewItem, action, {
 			...options, actionRunner,
-			classNames: ['codicon', 'codicon-more', 'automations-modal-more-actions'],
+			classNames: ['codicon', 'codicon-more', 'management-modal-more-actions'],
 		});
 	}
 	return undefined;

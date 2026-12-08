@@ -52,6 +52,7 @@ import { NEW_SESSION_ACTION_ID } from '../../../../workbench/contrib/sessions/co
 import { readNewChatDraftState } from '../../../../workbench/contrib/sessions/common/newChatDraftState.js';
 import { ShowSharedAutomationsByOthersContext } from '../../../common/agentsWindowContextKeys.js';
 import { withAutomationDialogPersistenceTelemetry } from './automationTelemetry.js';
+import { AUTOMATIONS_MODAL_SETTING } from './automationsEditorInput.js';
 import { AUTOMATIONS_TOUR_ID } from '../../onboardingTours/browser/tours/automationsTour.js';
 
 export const AutomationCommands = {
@@ -424,6 +425,24 @@ export async function refreshAutomations(automationService: IAutomationService, 
 	}
 }
 
+/** When the hand-off below stops applying, so it can't swallow a later, unrelated refresh. */
+let catalogueRefreshHandOffUntil: number | undefined;
+
+/**
+ * Switching between the Automations modal and the cards view keeps the catalogue the previous view kept current, so
+ * the view that takes over skips its first refresh and keeps its regular schedule.
+ */
+export function handOffAutomationCatalogueRefresh(): void {
+	catalogueRefreshHandOffUntil = Date.now() + 5_000;
+}
+
+/** Whether a view that's taking over should skip its first refresh. Consumes the hand-off. */
+export function takeAutomationCatalogueRefreshHandOff(): boolean {
+	const until = catalogueRefreshHandOffUntil;
+	catalogueRefreshHandOffUntil = undefined;
+	return until !== undefined && Date.now() <= until;
+}
+
 export function registerAutomationCatalogueRefresh(store: DisposableStore, automationService: IAutomationService, logService: ILogService): void {
 	const scheduler = store.add(new RunOnceScheduler(() => void refresh(), 60_000));
 	const refresh = async () => {
@@ -440,7 +459,9 @@ export function registerAutomationCatalogueRefresh(store: DisposableStore, autom
 			scheduler.schedule();
 		}
 	}));
-	void refresh();
+	if (!takeAutomationCatalogueRefreshHandOff()) {
+		void refresh();
+	}
 }
 
 async function setAutomationEnabled(accessor: ServicesAccessor, automation: IAutomationDescriptor, enabled: boolean): Promise<void> {
@@ -799,8 +820,9 @@ registerAction2(class ExportAutomationAction extends Action2 {
 
 		// The window's files can live on a remote or virtual file system, such as a GitHub repository, whose
 		// dialog only appears after the network answers. A blueprint is a portable file, so the desktop saves it
-		// on the local file system, in the native or simple dialog that files.simpleDialog.enable picks.
-		const local = !isWeb;
+		// on the local file system, in the native or simple dialog that files.simpleDialog.enable picks. For now
+		// only the Automations modal does this; with chat.automations.modal off, Export works as it always has.
+		const local = !isWeb && configurationService.getValue<boolean>(AUTOMATIONS_MODAL_SETTING) === true;
 		let defaultUri = joinPath(await fileDialogService.defaultFilePath(local ? Schemas.file : undefined), createAutomationBlueprintFileName(automation.name));
 		let resource: URI;
 		while (true) {

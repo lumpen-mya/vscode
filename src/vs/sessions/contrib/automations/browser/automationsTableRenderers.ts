@@ -9,11 +9,12 @@ import { ITableRenderer } from '../../../../base/browser/ui/table/table.js';
 import { Switch } from '../../../../base/browser/ui/toggle/switch.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { fromNow } from '../../../../base/common/date.js';
-import { DisposableStore, toDisposable } from '../../../../base/common/lifecycle.js';
+import { DisposableStore } from '../../../../base/common/lifecycle.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
 import { URI } from '../../../../base/common/uri.js';
 import { localize } from '../../../../nls.js';
 import { IHoverService } from '../../../../platform/hover/browser/hover.js';
+import { ManagementModalRowControls, type IManagementModalRowAction } from '../../../../workbench/browser/managementModal/managementModal.js';
 import { IAutomationDescriptor } from '../../../../workbench/contrib/chat/common/automations/automation.js';
 import { AutomationActivity, AutomationSortColumn } from './automationsModalPresentation.js';
 
@@ -111,19 +112,19 @@ interface CellTemplate {
 
 export class AutomationCellRenderer implements ITableRenderer<AutomationRow, CellTemplate> {
 	readonly templateId: string;
-	private readonly toggles = new Map<string, Switch>();
 
 	constructor(
 		private readonly column: AutomationColumn,
 		private readonly toggle: (automation: IAutomationDescriptor) => void,
 		private readonly hoverService: IHoverService,
+		private readonly rowControls: ManagementModalRowControls,
 		private readonly openLatest?: (row: AutomationRow) => void,
 	) {
 		this.templateId = `automation-${column}`;
 	}
 
 	renderTemplate(container: HTMLElement): CellTemplate {
-		const label = dom.append(container, dom.$('.automations-modal-cell'));
+		const label = dom.append(container, dom.$('.management-modal-cell'));
 		label.classList.toggle('toggle-cell', this.column === 'enabled');
 		label.classList.toggle('status-cell', this.column === 'lastRun');
 		return { label, disposables: new DisposableStore() };
@@ -148,9 +149,7 @@ export class AutomationCellRenderer implements ITableRenderer<AutomationRow, Cel
 				: localize('automations.modal.toggle', "Turn on automation {0}", row.name);
 			const toggle = template.disposables.add(new Switch({ ariaLabel: label, checked: row.automation.enabled, disabled: row.locked, title: false }));
 			template.label.appendChild(toggle.domNode);
-			toggle.domNode.dataset.automationId = row.automation.id;
-			this.toggles.set(row.automation.id, toggle);
-			template.disposables.add(toDisposable(() => this.toggles.delete(row.automation.id)));
+			template.disposables.add(this.rowControls.register(row.automation.id, toggle.domNode));
 			template.disposables.add(toggle.onChange(() => {
 				toggle.checked = row.automation.enabled;
 				this.toggle(row.automation);
@@ -193,10 +192,6 @@ export class AutomationCellRenderer implements ITableRenderer<AutomationRow, Cel
 	disposeTemplate(template: CellTemplate): void {
 		template.disposables.dispose();
 	}
-
-	getToggle(id: string | undefined): HTMLElement | undefined {
-		return id === undefined ? undefined : this.toggles.get(id)?.domNode;
-	}
 }
 
 /** What a row's trailing actions do. */
@@ -207,11 +202,6 @@ export interface IAutomationRowActions {
 	canRun(automation: IAutomationDescriptor): boolean;
 }
 
-interface ActionsTemplate {
-	readonly container: HTMLElement;
-	readonly disposables: DisposableStore;
-}
-
 /** Room for the three row actions, so the column never squeezes them. */
 export const AUTOMATION_ACTIONS_COLUMN_WIDTH = 88;
 
@@ -219,49 +209,13 @@ export const AUTOMATION_ACTIONS_COLUMN_WIDTH = 88;
  * Run now, Edit and More at the end of a row, so the common actions take one click. They show when the row is pointed
  * at, selected or focused; the row's context menu offers the same actions from the keyboard.
  */
-export class AutomationActionsRenderer implements ITableRenderer<AutomationRow, ActionsTemplate> {
-	readonly templateId = 'automation-actions';
-
-	constructor(
-		private readonly actions: IAutomationRowActions,
-		private readonly hoverService: IHoverService,
-	) { }
-
-	renderTemplate(container: HTMLElement): ActionsTemplate {
-		return { container: dom.append(container, dom.$('.automations-modal-row-actions')), disposables: new DisposableStore() };
-	}
-
-	renderElement(row: AutomationRow, _index: number, template: ActionsTemplate): void {
-		template.disposables.clear();
-		dom.clearNode(template.container);
-		const automation = row.automation;
-		const add = (icon: ThemeIcon, title: string, label: string, enabled: boolean, run: (button: HTMLElement) => void) => {
-			const button = dom.append(template.container, dom.$<HTMLButtonElement>('button.automations-modal-row-action', { type: 'button' }));
-			button.tabIndex = -1;
-			button.disabled = !enabled;
-			button.setAttribute('aria-label', label);
-			dom.append(button, renderIcon(icon)).setAttribute('aria-hidden', 'true');
-			template.disposables.add(this.hoverService.setupDelayedHover(button, { content: title }));
-			template.disposables.add(dom.addDisposableListener(button, dom.EventType.CLICK, event => {
-				// Without this the row would also open its details.
-				dom.EventHelper.stop(event, true);
-				if (!button.disabled) {
-					run(button);
-				}
-			}));
-		};
-		add(Codicon.play, localize('automations.modal.rowRun', "Run Now"), localize('automations.modal.rowRunLabel', "Run {0} now", row.name), this.actions.canRun(automation), () => this.actions.run(automation));
-		add(Codicon.edit, localize('automations.modal.rowEdit', "Edit"), localize('automations.modal.rowEditLabel', "Edit {0}", row.name), row.canUpdate, () => this.actions.edit(automation));
-		add(Codicon.ellipsis, localize('automations.modal.rowMore', "More Actions"), localize('automations.modal.rowMoreLabel', "More actions for {0}", row.name), true, button => this.actions.showMenu(automation, button));
-	}
-
-	disposeElement(_row: AutomationRow, _index: number, template: ActionsTemplate): void {
-		template.disposables.clear();
-	}
-
-	disposeTemplate(template: ActionsTemplate): void {
-		template.disposables.dispose();
-	}
+export function getAutomationRowActions(row: AutomationRow, actions: IAutomationRowActions): IManagementModalRowAction[] {
+	const automation = row.automation;
+	return [
+		{ id: 'run', icon: Codicon.play, label: localize('automations.modal.rowRun', "Run Now"), ariaLabel: localize('automations.modal.rowRunLabel', "Run {0} now", row.name), enabled: actions.canRun(automation), run: () => actions.run(automation) },
+		{ id: 'edit', icon: Codicon.edit, label: localize('automations.modal.rowEdit', "Edit"), ariaLabel: localize('automations.modal.rowEditLabel', "Edit {0}", row.name), enabled: row.canUpdate, run: () => actions.edit(automation) },
+		{ id: 'more', icon: Codicon.ellipsis, label: localize('automations.modal.rowMore', "More Actions"), ariaLabel: localize('automations.modal.rowMoreLabel', "More actions for {0}", row.name), enabled: true, run: anchor => actions.showMenu(automation, anchor) },
+	];
 }
 
 interface AutomationColumnDefinition {

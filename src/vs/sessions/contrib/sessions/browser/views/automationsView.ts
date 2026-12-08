@@ -74,7 +74,7 @@ import '../media/automationsCards.css';
 
 
 import { AutomationHeaderButtonActionViewItem, AutomationHeaderSplitButtonActionViewItem } from '../../../automations/browser/automationActionViewItems.js';
-import { AutomationCommands, getErrorMessage, registerAutomationCatalogueRefresh, showAutomationEditDialog, showAutomationsDisabled } from '../../../automations/browser/automationCommands.js';
+import { AutomationCommands, getErrorMessage, handOffAutomationCatalogueRefresh, registerAutomationCatalogueRefresh, showAutomationEditDialog, showAutomationsDisabled } from '../../../automations/browser/automationCommands.js';
 import { AutomationImportDropTarget } from '../../../automations/browser/automationImportDropTarget.js';
 
 import { AutomationHistorySection, resolveAutomationRunSessions } from '../../../automations/browser/automationRunHistory.js';
@@ -1701,10 +1701,17 @@ export class AutomationsCustomViewContribution extends Disposable {
 
 		const updateRegistration = () => {
 			if (configurationService.getValue<boolean>(AUTOMATIONS_MODAL_SETTING) === true) {
-				if (customViewService.activeCustomView.get()?.id === AUTOMATIONS_CUSTOM_VIEW_ID) {
+				const showing = customViewService.activeCustomView.get()?.id === AUTOMATIONS_CUSTOM_VIEW_ID;
+				if (showing) {
 					customViewService.hideCustomView();
 				}
 				this.viewRegistration.clear();
+				// Turning the modal on while this view shows opens the modal in its place, with the catalogue this view kept current.
+				if (showing) {
+					handOffAutomationCatalogueRefresh();
+					void commandService.executeCommand('sessionsView.manageAutomations');
+					status(localize('automationsSwitchedToModal', "Switched to the Automations modal."));
+				}
 			} else if (!this.viewRegistration.value) {
 				this.viewRegistration.value = customViewService.registerCustomView({
 					id: AUTOMATIONS_CUSTOM_VIEW_ID,

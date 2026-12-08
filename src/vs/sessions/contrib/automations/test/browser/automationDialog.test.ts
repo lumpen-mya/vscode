@@ -3297,6 +3297,25 @@ suite('Automation dialog creation', () => {
 				retried: { notification: undefined, rows: 1, selected: ['plugin'] },
 			});
 		});
+
+		test('without the Automations modal, a failed load hides the customizations as before', async () => {
+			const container = DOM.$('div');
+			const selection = disposables.add(new AutomationCustomizationSelection(
+				container,
+				upcastPartial<IAutomationService>({ getCustomizationChoices: async () => { throw new Error('Bundling failed'); } }),
+				NullHoverService,
+				new NullLogService(),
+				'existing',
+			));
+			selection.updateTarget({ kind: 'quickChat', providerId: 'host', sessionTypeId: 'copilotcli' });
+			await timeout(0);
+			assert.deepStrictEqual({
+				section: container.querySelector<HTMLElement>('.automation-advanced')?.style.display,
+				customizations: container.querySelector<HTMLElement>('.automation-customizations')?.style.display,
+				notLoaded: container.textContent?.includes('Not loaded'),
+				selected: selection.getSelectedIds(),
+			}, { section: 'none', customizations: 'none', notLoaded: false, selected: undefined });
+		});
 	});
 
 	test('preserves a supplied quick-chat target and custom name', async () => {
