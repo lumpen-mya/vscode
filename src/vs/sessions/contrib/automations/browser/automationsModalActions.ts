@@ -20,7 +20,7 @@ import { ChatContextKeys } from '../../../../workbench/contrib/chat/common/actio
 import { CHAT_CLOUD_AUTOMATIONS_ENABLED_SETTING, ChatAutomationsEnabledContext } from '../../../../workbench/contrib/chat/common/automations/automationsEnabled.js';
 import { AgentsWindowMenus } from '../../../browser/agentsWindowMenus.js';
 import { AutomationHeaderButtonActionViewItem, AutomationHeaderSplitButtonActionViewItem } from './automationActionViewItems.js';
-import { AutomationCommands, handOffAutomationCatalogueRefresh } from './automationCommands.js';
+import { AutomationCommands, handOffAutomationCatalogueRefresh, takeAutomationCatalogueRefreshHandOff } from './automationCommands.js';
 import { AUTOMATIONS_MODAL_SETTING } from './automationsEditorInput.js';
 import { logAutomationSwitchedToPreviousView } from './automationTelemetry.js';
 import { AutomationRerunBlockedState, getAutomationRerunBlockedReason } from './automationsModalPresentation.js';
@@ -224,9 +224,16 @@ registerAction2(class extends Action2 {
 	override async run(accessor: ServicesAccessor): Promise<void> {
 		const configurationService = accessor.get(IConfigurationService);
 		const commandService = accessor.get(ICommandService);
-		logAutomationSwitchedToPreviousView(accessor.get(ITelemetryService));
+		const telemetryService = accessor.get(ITelemetryService);
 		handOffAutomationCatalogueRefresh();
-		await configurationService.updateValue(AUTOMATIONS_MODAL_SETTING, false, ConfigurationTarget.USER);
+		try {
+			await configurationService.updateValue(AUTOMATIONS_MODAL_SETTING, false, ConfigurationTarget.USER);
+		} catch (error) {
+			// Nothing switched, so the next view that opens refreshes as usual.
+			takeAutomationCatalogueRefreshHandOff();
+			throw error;
+		}
+		logAutomationSwitchedToPreviousView(telemetryService);
 		await commandService.executeCommand('sessionsView.manageAutomations');
 		status(localize('automations.modal.switchedToPreviousView', "Switched to the cards and history view."));
 	}

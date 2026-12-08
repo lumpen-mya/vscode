@@ -465,6 +465,12 @@ export class AutomationsModalWidget extends Disposable {
 			}
 			this.renderRows();
 		}));
+		// An automation whose details someone opens stays listed until the filter or category changes.
+		this._register(this.widget.table.onDidOpen(event => {
+			if (event.element) {
+				this.keptRows.add(event.element.automation.id);
+			}
+		}));
 
 		const configurationChanged = observableSignalFromEvent(this, configurationService.onDidChangeConfiguration);
 		const remotesChanged = observableSignalFromEvent(this, Event.any(remoteAgentHostService.onDidChangeConfiguredEntries, remoteAgentHostService.onDidChangeConnections));
@@ -1446,7 +1452,6 @@ export class AutomationsModalWidget extends Disposable {
 			this.detailsFor = automation.id;
 			this.expandedPrompt = undefined;
 		}
-		this.keptRows.add(automation.id);
 		this.detailRender.clear();
 		this.detailState.textContent = row.enabled;
 		this.detailEnablementText = getAutomationEnablementText(row);

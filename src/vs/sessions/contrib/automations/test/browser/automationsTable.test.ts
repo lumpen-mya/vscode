@@ -462,34 +462,46 @@ suite('Automations modal table', () => {
 	});
 
 	test('Switch to Previous View turns the modal off for the user and the cards view keeps the catalogue', async () => {
-		const services = store.add(new TestInstantiationService());
-		const writes: unknown[][] = [];
-		services.stub(IConfigurationService, new class extends TestConfigurationService {
-			override async updateValue(...args: unknown[]): Promise<void> { writes.push(args); }
-		}());
-		const commands: string[] = [];
-		services.stub(ICommandService, new class extends mock<ICommandService>() {
-			override async executeCommand<T>(id: string): Promise<T> {
-				commands.push(id);
-				return undefined as T;
-			}
-		}());
-		const events: string[] = [];
-		services.stub(ITelemetryService, new class extends mock<ITelemetryService>() {
-			override publicLog2(eventName: string): void { events.push(eventName); }
-		}());
-		try {
-			await services.invokeFunction(CommandsRegistry.getCommand(AutomationsModalCommands.switchToPreviousView.id)!.handler);
+		const switchBack = async (writeFails: boolean) => {
+			const services = store.add(new TestInstantiationService());
+			const writes: unknown[][] = [];
+			services.stub(IConfigurationService, new class extends TestConfigurationService {
+				override async updateValue(...args: unknown[]): Promise<void> {
+					writes.push(args);
+					if (writeFails) {
+						throw new Error('Unable to write into user settings');
+					}
+				}
+			}());
+			const commands: string[] = [];
+			services.stub(ICommandService, new class extends mock<ICommandService>() {
+				override async executeCommand<T>(id: string): Promise<T> {
+					commands.push(id);
+					return undefined as T;
+				}
+			}());
+			const events: string[] = [];
+			services.stub(ITelemetryService, new class extends mock<ITelemetryService>() {
+				override publicLog2(eventName: string): void { events.push(eventName); }
+			}());
+			const failed = await Promise.resolve(services.invokeFunction(CommandsRegistry.getCommand(AutomationsModalCommands.switchToPreviousView.id)!.handler)).then(() => false, () => true);
 			const automations = new TableAutomationService();
 			registerAutomationCatalogueRefresh(store.add(new DisposableStore()), automations, new NullLogService());
 			const cardsView = automations.refreshCalls;
 			registerAutomationCatalogueRefresh(store.add(new DisposableStore()), automations, new NullLogService());
-			assert.deepStrictEqual({ writes, commands, events, cardsView, nextView: automations.refreshCalls - cardsView }, {
-				writes: [['chat.automations.modal', false, ConfigurationTarget.USER]],
-				commands: ['sessionsView.manageAutomations'],
-				events: ['automation.switchedToPreviousView'],
-				cardsView: 0,
-				nextView: 1,
+			return { failed, writes, commands, events, cardsView, nextView: automations.refreshCalls - cardsView };
+		};
+		try {
+			assert.deepStrictEqual({ switched: await switchBack(false), writeFailed: await switchBack(true) }, {
+				switched: {
+					failed: false, writes: [['chat.automations.modal', false, ConfigurationTarget.USER]], commands: ['sessionsView.manageAutomations'],
+					events: ['automation.switchedToPreviousView'], cardsView: 0, nextView: 1,
+				},
+				// Nothing switched: no event, the modal stays, and the next view that opens refreshes as usual.
+				writeFailed: {
+					failed: true, writes: [['chat.automations.modal', false, ConfigurationTarget.USER]], commands: [],
+					events: [], cardsView: 1, nextView: 1,
+				},
 			});
 		} finally {
 			takeAutomationCatalogueRefreshHandOff();
@@ -504,6 +516,20 @@ suite('Automations modal table', () => {
 		assert.deepStrictEqual({ takingOver: takingOver.automations.refreshCalls, openedNormally: openedNormally.automations.refreshCalls }, {
 			takingOver: 0, openedNormally: 1,
 		});
+	});
+
+	test('a hand-off no view takes expires, so a view that opens later refreshes as usual', () => {
+		const clock = useFakeTimers({ toFake: ['Date'] });
+		try {
+			handOffAutomationCatalogueRefresh();
+			clock.tick(5_001);
+			const automations = new TableAutomationService();
+			registerAutomationCatalogueRefresh(store.add(new DisposableStore()), automations, new NullLogService());
+			assert.strictEqual(automations.refreshCalls, 1);
+		} finally {
+			takeAutomationCatalogueRefreshHandOff();
+			clock.restore();
+		}
 	});
 
 	test('accepted Run stays disabled until history reconciles or the cards recovery conditions apply', async () => {
@@ -1393,11 +1419,11 @@ suite('Automations modal table', () => {
 		});
 	});
 
-	test('Session history and Templates lead the sidebar, and only the current page is pressed', () => {
+	test('Session history and Templates lead the sidebar, and only the current page is marked current', () => {
 		const { container, clickCategory } = openModal();
 		const sidebar = () => [...container.querySelectorAll<HTMLElement>('.management-modal-nav > *')].map(item => item.classList.contains('management-modal-nav-separator')
 			? 'separator'
-			: `${item.querySelector('.management-modal-nav-label')?.textContent}: ${item.getAttribute('aria-pressed')}`);
+			: `${item.querySelector('.management-modal-nav-label')?.textContent}: ${item.getAttribute('aria-current') === 'page'}`);
 		const opened = sidebar();
 		clickCategory('all');
 		assert.deepStrictEqual({ opened, allAutomations: sidebar() }, {

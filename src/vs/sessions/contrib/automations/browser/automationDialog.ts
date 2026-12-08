@@ -1264,7 +1264,7 @@ export function renderForm(
 	const durationContent = $('.automation-duration-settings');
 	const customizationSelection = disposables.add(new AutomationCustomizationSelection(
 		formContent, customizations?.service, customizations?.hoverService, logService, customizations?.existingId, triggerFields, durationContent,
-		configurationService.getValue<boolean>(AUTOMATIONS_MODAL_SETTING) === true ? setDialogMessage : undefined,
+		setDialogMessage, () => configurationService.getValue<boolean>(AUTOMATIONS_MODAL_SETTING) === true,
 	));
 
 	const cronGroup = DOM.append(scheduleRow, $('.automation-form-schedule-group.automation-form-cron-group'));
@@ -2451,8 +2451,9 @@ export class AutomationCustomizationSelection extends Disposable {
 		private readonly existingId?: string,
 		private readonly additionalContent?: HTMLElement,
 		private readonly endDateContent?: HTMLElement,
-		/** Set with chat.automations.modal on: a failed load then says so and offers Retry instead of hiding the section. */
-		private readonly setDialogMessage?: (source: AutomationDialogMessageSource, message: IAutomationDialogMessage | undefined) => void,
+		private readonly setDialogMessage: (source: AutomationDialogMessageSource, message: IAutomationDialogMessage | undefined) => void = () => { },
+		/** Whether a failed load says so and offers Retry, as it does with chat.automations.modal on, instead of hiding the section. */
+		private readonly reportsLoadErrors: () => boolean = () => true,
 	) {
 		super();
 		this._register(toDisposable(() => this.request.value?.cancel()));
@@ -2541,7 +2542,9 @@ export class AutomationCustomizationSelection extends Disposable {
 		this.choices = undefined;
 		this.rows.clear();
 		DOM.clearNode(this.content);
-		this.setDialogMessage?.('customizationsError', undefined);
+		if (this.reportsLoadErrors()) {
+			this.setDialogMessage('customizationsError', undefined);
+		}
 		this.customizationsVisible = false;
 		if (!target || !target.providerId || !target.sessionTypeId || !this.service?.getCustomizationChoices) {
 			this.updateVisibility();
@@ -2561,8 +2564,7 @@ export class AutomationCustomizationSelection extends Disposable {
 	}
 
 	private async load(target: AutomationTarget, request: CancellationTokenSource): Promise<void> {
-		const setDialogMessage = this.setDialogMessage;
-		const stopWatch = setDialogMessage && StopWatch.create();
+		const stopWatch = this.reportsLoadErrors() ? StopWatch.create() : undefined;
 		try {
 			const choices = await this.service?.getCustomizationChoices?.(target, this.existingId, request.token);
 			if (request.token.isCancellationRequested || this._store.isDisposed) {
@@ -2580,9 +2582,9 @@ export class AutomationCustomizationSelection extends Disposable {
 			this.renderChoices(choices);
 		} catch (error) {
 			if (!request.token.isCancellationRequested && !this._store.isDisposed) {
-				if (setDialogMessage && stopWatch) {
-					this.logService.error(`[AutomationDialog] Failed to load customization choices after ${Math.round(stopWatch.elapsed())}ms.`, error);
-					this.renderLoadError(setDialogMessage);
+				if (this.reportsLoadErrors()) {
+					this.logService.error(stopWatch ? `[AutomationDialog] Failed to load customization choices after ${Math.round(stopWatch.elapsed())}ms.` : '[AutomationDialog] Failed to load customization choices.', error);
+					this.renderLoadError();
 				} else {
 					this.logService.error('[AutomationDialog] Failed to load customization choices.', error);
 					this.customizationsVisible = false;
@@ -2597,7 +2599,7 @@ export class AutomationCustomizationSelection extends Disposable {
 	 * explains what saving does without them, and Retry loads them again. Saving without them sends no
 	 * selection, so the provider keeps a saved one.
 	 */
-	private renderLoadError(setDialogMessage: (source: AutomationDialogMessageSource, message: IAutomationDialogMessage | undefined) => void): void {
+	private renderLoadError(): void {
 		DOM.clearNode(this.content);
 		const heading = DOM.append(this.content, $('.automation-customizations-message'));
 		DOM.append(heading, $('span.automation-form-label', undefined, localize('automation.customizations.heading', "Customizations")));
@@ -2605,7 +2607,7 @@ export class AutomationCustomizationSelection extends Disposable {
 		DOM.append(heading, $('span', undefined, notLoaded));
 		this.summary.textContent = notLoaded;
 		const keepsSaved = this.existingId !== undefined && this.targetKey === this.savedTargetKey;
-		setDialogMessage('customizationsError', {
+		this.setDialogMessage('customizationsError', {
 			severity: 'error',
 			text: keepsSaved
 				? localize('automation.customizations.errorKeepsSaved', "Customizations couldn't be loaded. Saving keeps the customizations this automation already uses.")

@@ -81,6 +81,7 @@ import { DefaultAutomationDialogService } from '../../browser/defaultAutomationD
 import { MobileAutomationDialogService } from '../../../mobile/browser/mobileAutomationDialogService.js';
 import { AutomationCustomizationSelection, AutomationIsolationGroupActionViewItem, AutomationSessionDraftSynchronizer, buildAutomationDisableConditions, canSelectAutomationWorkspace, getAutomationDialogProviders, getAutomationEndDateError, IAutomationDialogMessage, IFormState, IValidationState, isAutomationDialogPopupTarget, MobileAutomationsWorkspacePicker, registerAutomationDialogKeyboardNavigation, renderForm, shouldPassThroughAutomationDialogCommand, updateSaveButtonState } from '../../browser/automationDialog.js';
 import { AutomationInputCompletions } from '../../browser/automationInputCompletions.js';
+import { AUTOMATIONS_MODAL_SETTING } from '../../browser/automationsEditorInput.js';
 import { AutomationIsolationModel } from '../../common/isolationGroupModel.js';
 import { SessionHostKind } from '../../../../../workbench/services/sessions/browser/sessionHost.js';
 import { stubSessionHosts } from '../../../../../workbench/contrib/sessions/test/browser/sessionHostTestUtils.js';
@@ -3095,6 +3096,27 @@ suite('Automation dialog creation', () => {
 		});
 	});
 
+	test('a failed customizations load offers Retry with the Automations modal on, and hides the section with it off', async () => {
+		const fail = async (modal: boolean) => {
+			const choices = new DeferredPromise<readonly IAutomationCustomizationChoice[] | undefined>();
+			const dialog = openDialog({}, async () => choices.p);
+			await dialog.configurationService.setUserConfiguration(AUTOMATIONS_MODAL_SETTING, modal);
+			void choices.error(new Error('Bundling failed'));
+			await timeout(0);
+			const shown = {
+				notification: dialog.container.querySelector('.automation-dialog-notification-center:not([aria-hidden="true"])')?.textContent,
+				customizations: dialog.container.querySelector<HTMLElement>('.automation-customizations')?.style.display,
+			};
+			dialog.cancelButton.click();
+			await dialog.result;
+			return shown;
+		};
+		assert.deepStrictEqual({ off: await fail(false), on: await fail(true) }, {
+			off: { notification: undefined, customizations: 'none' },
+			on: { notification: 'Customizations couldn\'t be loaded. Saving includes every enabled customization.Retry', customizations: '' },
+		});
+	});
+
 	for (const { label, prompt, name } of [
 		{ label: 'short prompt', prompt: '  Review changes  ', name: 'Review changes' },
 		{ label: 'multiline whitespace', prompt: '\n Review\t the  changes\n today ', name: 'Review the changes today' },
@@ -3306,6 +3328,10 @@ suite('Automation dialog creation', () => {
 				NullHoverService,
 				new NullLogService(),
 				'existing',
+				undefined,
+				undefined,
+				undefined,
+				() => false,
 			));
 			selection.updateTarget({ kind: 'quickChat', providerId: 'host', sessionTypeId: 'copilotcli' });
 			await timeout(0);
