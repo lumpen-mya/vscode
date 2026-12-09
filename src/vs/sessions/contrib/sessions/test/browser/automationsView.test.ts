@@ -95,11 +95,15 @@ import { AutomationsCardsWidget, AutomationsCustomViewContribution, SEEN_PLUGIN_
 import { MobileAutomationsView } from '../../../mobile/browser/mobileAutomationsView.js';
 import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
 import { AUTOMATIONS_TOUR_ID, createAutomationsTour } from '../../../onboardingTours/browser/tours/automationsTour.js';
-import { AUTOMATIONS_MODAL_SETTING, AutomationsEditorInput } from '../../../automations/browser/automationsEditorInput.js';
+import { AutomationsEditorInput } from '../../../automations/browser/automationsEditorInput.js';
+import { AUTOMATIONS_MODAL_SETTING } from '../../../automations/common/automationsSettings.js';
 import { IEditorService } from '../../../../../workbench/services/editor/common/editorService.js';
 import { Parts } from '../../../../../workbench/services/layout/browser/layoutService.js';
 import { EditorInputCapabilities } from '../../../../../workbench/common/editor.js';
-import { workbenchInstantiationService } from '../../../../../workbench/test/browser/workbenchTestServices.js';
+import { workbenchInstantiationService, TestPathService } from '../../../../../workbench/test/browser/workbenchTestServices.js';
+import { IPathService } from '../../../../../workbench/services/path/common/pathService.js';
+import { IHistoryService } from '../../../../../workbench/services/history/common/history.js';
+import { TestHistoryService } from '../../../../../workbench/test/common/workbenchTestServices.js';
 import { ISessionsListModelService } from '../../../../../workbench/contrib/sessions/browser/sessionsListModelService.js';
 import { ISessionsProvidersService } from '../../../../../workbench/contrib/sessions/browser/sessionsProvidersService.js';
 import { IVoicePlaybackService } from '../../../../../workbench/contrib/chat/common/voicePlaybackService.js';
@@ -4341,14 +4345,12 @@ suite('AutomationsCardsWidget', () => {
 		const { configurationService, dialogService, instantiationService } = setup('archive', NullHoverService, fileService);
 		// With chat.automations.modal off, Export uses the window's default folder as it always has (the test above).
 		await configurationService.setUserConfiguration(AUTOMATIONS_MODAL_SETTING, true);
+		instantiationService.stub(IPathService, new TestPathService(URI.file('/home/me')));
 		instantiationService.stub(IFileDialogService, new class extends mock<IFileDialogService>() {
 			override defaultFilePath(scheme?: string): Promise<URI> {
 				defaultPathSchemes.push(scheme);
-				if (scheme === Schemas.file) {
-					return Promise.resolve(URI.file('/home/me'));
-				}
 				// The window's GitHub repository resolves its default folder over the network, which can take a minute. The
-				// desktop never waits for it; the web can't save on this computer, so it uses that folder once it resolves.
+				// desktop never asks for it; the web can't save on this computer, so it uses that folder once it resolves.
 				return isWeb ? Promise.resolve(windowDefault) : new Promise<URI>(() => { });
 			}
 
@@ -4371,10 +4373,58 @@ suite('AutomationsCardsWidget', () => {
 			? { defaultUri: 'vscode-vfs://github/microsoft/vscode/daily-review.automation.md', availableFileSystems: undefined }
 			: { defaultUri: 'file:///home/me/daily-review.automation.md', availableFileSystems: [Schemas.file] };
 		assert.deepStrictEqual({ defaultPathSchemes, dialogs, writesAfterCancel, exported, errors: dialogService.errors }, {
-			defaultPathSchemes: isWeb ? [undefined, undefined] : [Schemas.file, Schemas.file],
+			defaultPathSchemes: isWeb ? [undefined, undefined] : [],
 			dialogs: [dialog, dialog],
 			writesAfterCancel: 0,
 			exported: [{ path: '/home/me/daily-review.automation.md', name: 'Daily review', prompt: 'Review the workspace', schedule: 'hourly' }],
+			errors: [],
+		});
+	});
+
+	(isWeb ? test.skip : test)('with the Automations modal on desktop, suggests the local history folder or the configured local default path without asking the remote', async () => {
+		const dialogs: (string | undefined)[] = [];
+		const fileService = new class extends mock<IFileService>() {
+			override exists(resource: URI): Promise<boolean> {
+				// The window's remote never answers, so checking a configured path there would hang the export.
+				return resource.scheme === Schemas.file ? Promise.resolve(resource.path === '/exports') : new Promise<boolean>(() => { });
+			}
+		}();
+		const { configurationService, dialogService, instantiationService } = setup('archive', NullHoverService, fileService);
+		await configurationService.setUserConfiguration(AUTOMATIONS_MODAL_SETTING, true);
+		await configurationService.setUserConfiguration('files.dialog.defaultPath', '/exports');
+		instantiationService.stub(IPathService, new TestPathService(URI.file('/home/me')));
+		let lastActiveFile: URI | undefined;
+		instantiationService.stub(IHistoryService, new class extends TestHistoryService {
+			override getLastActiveFile(scheme: string): URI | undefined {
+				return scheme === Schemas.file ? lastActiveFile : undefined;
+			}
+		}());
+		instantiationService.stub(IFileDialogService, new class extends mock<IFileDialogService>() {
+			override defaultFilePath(): Promise<URI> {
+				return new Promise<URI>(() => { });
+			}
+
+			override async showSaveDialog(options: ISaveDialogOptions): Promise<URI | undefined> {
+				dialogs.push(options.defaultUri?.toString());
+				return undefined;
+			}
+		}());
+		const command = CommandsRegistry.getCommand('sessions.automations.export');
+		assert.ok(command);
+		const exportAutomation = () => instantiationService.invokeFunction(accessor => command.handler(accessor, automation()));
+		await exportAutomation();
+		lastActiveFile = URI.file('/work/notes/todo.md');
+		await exportAutomation();
+		lastActiveFile = undefined;
+		await configurationService.setUserConfiguration('files.dialog.defaultPath', '/missing');
+		await exportAutomation();
+
+		assert.deepStrictEqual({ dialogs, errors: dialogService.errors }, {
+			dialogs: [
+				'file:///exports/daily-review.automation.md',
+				'file:///work/notes/daily-review.automation.md',
+				'file:///home/me/daily-review.automation.md',
+			],
 			errors: [],
 		});
 	});

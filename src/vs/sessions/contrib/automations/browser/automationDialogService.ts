@@ -74,16 +74,25 @@ export interface IAutomationDialogInlineSlot {
 	readonly container: HTMLElement;
 	/** The surface's context, so its keybindings (for example Escape to close the form) apply inside the form. */
 	readonly contextKeyService: IContextKeyService;
-	/** Cancelled when the surface navigates away, which closes the form without saving. */
+	/** Cancelled when the surface goes away, which closes the form without saving once a committing save finishes. */
 	readonly token: CancellationToken;
 	/** Called once when the form closes. */
 	done(saved: boolean): void;
 }
 
+/** The form shown in an inline slot, which its surface asks before navigating away from, dismissing or replacing it. */
+export interface IAutomationDialogInlineForm {
+	/** Closes the form without saving unless a save is committing, and returns whether it closed. */
+	tryClose(): boolean;
+}
+
 /** A surface, such as the Automations modal, that shows the form while it is open. */
 export interface IAutomationDialogInlineHost {
-	/** Returns where to show the form, or `undefined` to show a dialog. */
-	acquire(title: string): IAutomationDialogInlineSlot | undefined;
+	/**
+	 * Returns where to show `form`, `undefined` to show a dialog, or `'busy'` when the form the surface shows can't
+	 * close, in which case no form opens.
+	 */
+	acquire(title: string, form: IAutomationDialogInlineForm): IAutomationDialogInlineSlot | 'busy' | undefined;
 }
 
 let inlineHost: IAutomationDialogInlineHost | undefined;
@@ -227,7 +236,6 @@ export abstract class AutomationDialogService implements IAutomationDialogServic
 		const timezoneOffset = new Date().getTimezoneOffset();
 		const initialSchedule = initial && automationScheduleToLocal(initial.schedule, timezoneOffset);
 		const isEdit = !!existing;
-		const dialogTelemetry = new AutomationDialogTelemetry(this.telemetryService, isEdit ? 'update' : 'create');
 		const initialTarget = initial?.target;
 		const initialWorkspaceTarget = initialTarget?.kind === 'workspace' ? initialTarget : undefined;
 		const initialSessionConfiguration: IAutomationSessionConfiguration | undefined = initial ? {
@@ -346,7 +354,17 @@ export abstract class AutomationDialogService implements IAutomationDialogServic
 		const title = isEdit
 			? localize('automation.dialog.editTitle', "Edit automation")
 			: localize('automation.dialog.createTitle', "New automation");
-		const inline = inlineHost?.acquire(title);
+		const inline = inlineHost?.acquire(title, {
+			tryClose: () => {
+				closeDialog(undefined);
+				return completion.isSettled;
+			},
+		});
+		if (inline === 'busy') {
+			disposables.dispose();
+			return undefined;
+		}
+		const dialogTelemetry = new AutomationDialogTelemetry(this.telemetryService, isEdit ? 'update' : 'create');
 
 		const saveButtonLabel = isEdit ? localize('automation.dialog.save', "Save") : localize('automation.dialog.create', "Create");
 		const cancelButtonLabel = localize('automation.dialog.cancel', "Cancel");
@@ -474,6 +492,10 @@ export abstract class AutomationDialogService implements IAutomationDialogServic
 				const result = buildResult(sessionConfigurationCapture);
 				if (result) {
 					if (options.commit) {
+						// A form that closed while the save prepared, for one when its surface took a close, must not commit.
+						if (cancellation.token.isCancellationRequested) {
+							return;
+						}
 						commitInProgress = true;
 						setSaving(true, true);
 						if (cancelButton) {
@@ -542,9 +564,7 @@ export abstract class AutomationDialogService implements IAutomationDialogServic
 			}
 		};
 		// Inline, the surface is already modal, so only the prompt editor's popups (suggest, hovers) are lifted above it.
-		const openClass = inline ? 'automation-dialog-inline-open' : 'automation-dialog-open';
-		activeContainer.classList.add(openClass);
-		disposables.add(toDisposable(() => activeContainer.classList.remove(openClass)));
+		disposables.add(addOpenClass(activeContainer, inline ? 'automation-dialog-inline-open' : 'automation-dialog-open'));
 		const surfaceOptions: IAutomationDialogSurfaceOptions = {
 			container: activeContainer,
 			title,
@@ -686,6 +706,29 @@ function createInlineAutomationDialogSurface(host: HTMLElement, options: IAutoma
 		setCommitting: committing => element.classList.toggle('committing', committing),
 		dispose: () => element.remove(),
 	};
+}
+
+const openClassCounts = new WeakMap<HTMLElement, Map<string, number>>();
+
+/** Marks `container` with `className` until every open form that marked it closes, such as a form another replaced. */
+function addOpenClass(container: HTMLElement, className: string): IDisposable {
+	let counts = openClassCounts.get(container);
+	if (!counts) {
+		counts = new Map();
+		openClassCounts.set(container, counts);
+	}
+	const classCounts = counts;
+	classCounts.set(className, (classCounts.get(className) ?? 0) + 1);
+	container.classList.add(className);
+	return toDisposable(() => {
+		const remaining = (classCounts.get(className) ?? 1) - 1;
+		if (remaining > 0) {
+			classCounts.set(className, remaining);
+		} else {
+			classCounts.delete(className);
+			container.classList.remove(className);
+		}
+	});
 }
 
 function deriveAutomationName(prompt: string): string {

@@ -84,7 +84,7 @@ import { showMobileWorkspacePickerSheet, shouldUseMobileWorkspacePickerSheet } f
 import { AutomationInputCompletions } from './automationInputCompletions.js';
 import { AutomationTriggerEditor, IAutomationTriggerFormState } from './automationTriggerEditor.js';
 import { AutomationCronInput } from './automationCronInput.js';
-import { AUTOMATIONS_MODAL_SETTING } from './automationsEditorInput.js';
+import { AUTOMATIONS_MODAL_SETTING } from '../common/automationsSettings.js';
 import { NewChatModelPickerService, INewChatModelPickerService } from '../../../../workbench/contrib/sessions/browser/chat/newChatModelPicker.js';
 import { createNewSessionControlToolbar } from '../../../../workbench/contrib/sessions/browser/chat/newSessionConfigToolbars.js';
 import { ISessionModelSelection, SessionModelSelection } from '../../../../workbench/contrib/sessions/browser/chat/sessionModelSelection.js';
@@ -2439,8 +2439,8 @@ export class AutomationCustomizationSelection extends Disposable {
 	private loading: Promise<void> = Promise.resolve();
 	private target: AutomationTarget | undefined;
 	private targetKey: string | undefined;
-	/** The target an edited automation was saved with, whose selection a save keeps when choices can't load. */
-	private savedTargetKey: string | undefined;
+	/** The first target an edited automation showed, compared instead of its saved definition when that isn't listed. */
+	private savedTarget: AutomationTarget | undefined;
 	private expanded = false;
 
 	constructor(
@@ -2532,8 +2532,8 @@ export class AutomationCustomizationSelection extends Disposable {
 		if (key === this.targetKey) {
 			return;
 		}
-		if (this.existingId !== undefined && this.savedTargetKey === undefined) {
-			this.savedTargetKey = key;
+		if (this.existingId !== undefined && this.savedTarget === undefined) {
+			this.savedTarget = target;
 		}
 		this.targetKey = key;
 		this.target = target;
@@ -2597,7 +2597,8 @@ export class AutomationCustomizationSelection extends Disposable {
 	/**
 	 * A failure is not an empty list: the section says the choices aren't loaded, the dialog's notification
 	 * explains what saving does without them, and Retry loads them again. Saving without them sends no
-	 * selection, so the provider keeps a saved one.
+	 * selection, so the provider keeps a saved one unless the target changed by its rules, which ignore
+	 * isolation and branch even though they reload the choices.
 	 */
 	private renderLoadError(): void {
 		DOM.clearNode(this.content);
@@ -2606,7 +2607,8 @@ export class AutomationCustomizationSelection extends Disposable {
 		const notLoaded = localize('automation.customizations.notLoaded', "Not loaded");
 		DOM.append(heading, $('span', undefined, notLoaded));
 		this.summary.textContent = notLoaded;
-		const keepsSaved = this.existingId !== undefined && this.targetKey === this.savedTargetKey;
+		const saved = this.existingId !== undefined ? this.service?.getAutomation?.(this.existingId)?.target ?? this.savedTarget : undefined;
+		const keepsSaved = !!this.target && !!saved && keepsSavedCustomizations(this.target, saved);
 		this.setDialogMessage('customizationsError', {
 			severity: 'error',
 			text: keepsSaved
@@ -2677,6 +2679,19 @@ export class AutomationCustomizationSelection extends Disposable {
 		}
 		this.updateSummary();
 	}
+}
+
+/**
+ * Whether a save that sends no customization selection keeps the one saved with `saved`, the saved definition's
+ * target. The provider captures customizations again only when the agent host, harness, or folder changes, not the
+ * isolation or branch. Its session-provider check falls back to the model only without a harness, which a target
+ * that loads customizations always has.
+ */
+function keepsSavedCustomizations(target: AutomationTarget, saved: AutomationTarget): boolean {
+	return target.kind === saved.kind
+		&& target.providerId === saved.providerId
+		&& target.sessionTypeId === saved.sessionTypeId
+		&& (target.kind !== 'workspace' || saved.kind !== 'workspace' || isEqual(target.folderUri, saved.folderUri));
 }
 
 export function createAutomationTarget(state: IFormState, branch: string | undefined): AutomationTarget | undefined {

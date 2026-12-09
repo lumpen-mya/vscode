@@ -66,7 +66,7 @@ import { logAutomationViewShown, withAutomationDialogPersistenceTelemetry } from
 import { formatSchedule, getAutomationOwnershipGroups, getAutomationRemoteStatusPresentation, getAutomationsViewContent, getConnectedAutomationRemoteCount, getUnavailableAutomationsReasons, hasEmptyAutomationSection } from './automationCataloguePresentation.js';
 import { isLocalAutomationRunStarting } from './automationRunProgress.js';
 import { IAutomationTemplate, readAutomationTemplates } from './automationTemplates.js';
-import { AUTOMATIONS_MODAL_SETTING } from '../../../automations/browser/automationsEditorInput.js';
+import { AUTOMATIONS_MODAL_SETTING } from '../../../automations/common/automationsSettings.js';
 
 
 import '../../../../../workbench/contrib/sessions/browser/media/disclosure.css';
@@ -251,7 +251,7 @@ export class AutomationsCardsWidget extends Disposable {
 		this._register(toDisposable(() => focusContext.reset()));
 		const scrollContent = DOM.append(this.element, $('.automations-cards-scroll-content'));
 		this.cardsSection = this._register(instantiationService.createInstance(AutomationCardsSection, scrollContent, this.element));
-		this._register(instantiationService.createInstance(AutomationImportDropTarget, this.element));
+		this._register(instantiationService.createInstance(AutomationImportDropTarget, this.element, undefined));
 		const historyState = DOM.append(scrollContent, $('.automations-history-state', { role: 'status' }));
 		this._register(autorun(reader => {
 			const state = this.automationService.historyState?.read(reader);

@@ -21,7 +21,7 @@ import { CHAT_CLOUD_AUTOMATIONS_ENABLED_SETTING, ChatAutomationsEnabledContext }
 import { AgentsWindowMenus } from '../../../browser/agentsWindowMenus.js';
 import { AutomationHeaderButtonActionViewItem, AutomationHeaderSplitButtonActionViewItem } from './automationActionViewItems.js';
 import { AutomationCommands, handOffAutomationCatalogueRefresh, takeAutomationCatalogueRefreshHandOff } from './automationCommands.js';
-import { AUTOMATIONS_MODAL_SETTING } from './automationsEditorInput.js';
+import { AUTOMATIONS_MODAL_SETTING } from '../common/automationsSettings.js';
 import { logAutomationSwitchedToPreviousView } from './automationTelemetry.js';
 import { AutomationRerunBlockedState, getAutomationRerunBlockedReason } from './automationsModalPresentation.js';
 import { IAutomationDescriptor } from '../../../../workbench/contrib/chat/common/automations/automation.js';
@@ -260,7 +260,8 @@ export function createAutomationsModalActionViewItem(action: IAction, options: I
 	if (action instanceof SubmenuItemAction && action.item.submenu === AgentsWindowMenus.AutomationsModalCreate) {
 		const primary = action.actions.find(item => item.id === AutomationCommands.createManually.id);
 		if (primary) {
-			return instantiationService.createInstance(AutomationHeaderSplitButtonActionViewItem, primary, options, action.actions.filter(item => item !== primary));
+			// The dropdown's actions run through the modal's runner, like the button beside them.
+			return instantiationService.createInstance(AutomationHeaderSplitButtonActionViewItem, primary, { ...options, dropdownActionRunner: actionRunner }, action.actions.filter(item => item !== primary));
 		}
 	}
 	if (action instanceof SubmenuItemAction) {

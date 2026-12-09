@@ -6,18 +6,23 @@
 import * as dom from '../../../../base/browser/dom.js';
 import { Event } from '../../../../base/common/event.js';
 import { Disposable, toDisposable } from '../../../../base/common/lifecycle.js';
-import { autorun, IObservable, IReader, observableSignalFromEvent, observableValue } from '../../../../base/common/observable.js';
+import { autorun, IReader, observableSignalFromEvent, observableValue } from '../../../../base/common/observable.js';
 import { URI } from '../../../../base/common/uri.js';
 import { localize } from '../../../../nls.js';
+import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
+import { observableConfigValue } from '../../../../platform/observable/common/platformObservableUtils.js';
+import { IStorageService } from '../../../../platform/storage/common/storage.js';
 import { IUriIdentityService } from '../../../../platform/uriIdentity/common/uriIdentity.js';
 import { IAutomationRun } from '../../../../workbench/contrib/chat/common/automations/automation.js';
 import { IAutomationService } from '../../../../workbench/contrib/chat/common/automations/automationService.js';
+import { observableShowSharedAutomationsByOthers } from '../../../../workbench/contrib/chat/common/automations/automationViewState.js';
 import { IChatService } from '../../../../workbench/contrib/chat/common/chatService/chatService.js';
+import { SESSIONS_SEND_LATER_ENABLED_SETTING } from '../../../../workbench/contrib/sessions/common/sessionConfig.js';
 import { ISessionsManagementService } from '../../../../workbench/contrib/sessions/common/sessionsManagement.js';
 import { AgentsWindowMenus } from '../../../browser/agentsWindowMenus.js';
-import { formatAutomationRunStatus } from '../../sessions/browser/views/automationCataloguePresentation.js';
-import { AutomationHistorySection, resolveAutomationRunSessions } from './automationRunHistory.js';
+import { formatAutomationRunStatus, getAutomationsViewContent } from '../../sessions/browser/views/automationCataloguePresentation.js';
+import { AutomationHistorySection, getListedAutomationRuns, resolveAutomationRunSessions } from './automationRunHistory.js';
 import { automationRunWithLocalProgress } from '../../sessions/browser/views/automationRunProgress.js';
 import { AutomationModalRunRerunContext, AutomationsModalCommands } from './automationsModalActions.js';
 import { AutomationRerunState, getAutomationRerunBlockedReason } from './automationsModalPresentation.js';
@@ -27,16 +32,6 @@ export interface IAutomationsModalRerun {
 	/** Undefined when the session's run did not fail or its automation no longer exists. */
 	getState(run: IAutomationRun, reader: IReader | undefined): AutomationRerunState | undefined;
 	rerun(run: IAutomationRun): Promise<void>;
-}
-
-/** The modal's own recovery, offered where the list can't show every session: its guarded Refresh and Manage Remotes. */
-export interface IAutomationsModalHistoryRecovery {
-	/** A refresh the person asked for is in progress. */
-	readonly refreshing: IObservable<boolean>;
-	/** Remote management is on and a remote is disconnected or unavailable. */
-	readonly canManageRemotes: IObservable<boolean>;
-	refresh(): Promise<void>;
-	manageRemotes(): Promise<void>;
 }
 
 export class AutomationsModalHistory extends Disposable {
@@ -51,15 +46,16 @@ export class AutomationsModalHistory extends Disposable {
 		focusFallback: HTMLElement,
 		openSession: (resource: URI) => Promise<void>,
 		rerun: IAutomationsModalRerun | undefined,
-		recovery: IAutomationsModalHistoryRecovery | undefined,
 		@IInstantiationService instantiationService: IInstantiationService,
 		@IAutomationService automationService: IAutomationService,
 		@ISessionsManagementService sessionsManagementService: ISessionsManagementService,
 		@IUriIdentityService uriIdentityService: IUriIdentityService,
 		@IChatService chatService: IChatService,
+		@IConfigurationService configurationService: IConfigurationService,
+		@IStorageService storageService: IStorageService,
 	) {
 		super();
-		const root = dom.append(container, dom.$('section.automations-modal-history.automations-modal-section', { 'aria-label': localize('automations.modal.history', "Sessions started by this automation") }));
+		const root = dom.append(container, dom.$('section.automations-modal-history.automations-modal-section'));
 		this._register(toDisposable(() => root.remove()));
 		const head = dom.append(root, dom.$('.automations-modal-section-head'));
 		dom.append(head, dom.$('h3.automations-modal-section-title')).textContent = localize('automations.modal.sessions', "Sessions");
@@ -85,18 +81,26 @@ export class AutomationsModalHistory extends Disposable {
 			} : undefined,
 		}));
 		const sessionsChanged = observableSignalFromEvent(this, Event.any(sessionsManagementService.onDidChangeSessions, sessionsManagementService.onDidDeleteSession));
+		// The table's visibility: shared automations the person hides, and scheduled chats while Send Later shows them in their chats.
+		const showSharedByOthers = observableShowSharedAutomationsByOthers(this, storageService, this._store);
+		const sendLaterEnabled = observableConfigValue<boolean>(SESSIONS_SEND_LATER_ENABLED_SETTING, false, configurationService);
 		this._register(autorun(reader => {
 			const id = this.automationId.read(reader);
 			const all = this.allAutomations.read(reader);
+			const allLabel = localize('automations.modal.historyForAll', "Sessions started by automations");
+			root.setAttribute('aria-label', all ? allLabel : localize('automations.modal.history', "Sessions started by this automation"));
 			sessionsChanged.read(reader);
 			const automations = automationService.automations.read(reader);
 			const automation = automations.find(automation => automation.id === id);
-			const runs = automationService.runs.read(reader).filter(run => all || run.automationId === id).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-			count.textContent = runs.length ? String(runs.length) : '';
+			const { runs: visibleRuns } = getAutomationsViewContent(automations, automationService.runs.read(reader), showSharedByOthers.read(reader), sendLaterEnabled.read(reader) === true);
+			const runs = visibleRuns.filter(run => all || run.automationId === id).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 			const catalogueState = automationService.catalogueState.read(reader);
 			const historyState = automationService.historyState?.read(reader);
 			automationService.availableProviders.read(reader);
 			const sessions = resolveAutomationRunSessions(runs, sessionsManagementService.getSessions(), uriIdentityService);
+			// What the list shows: each session once, and a run without one only when it links to GitHub.
+			const listed = getListedAutomationRuns(runs, sessions);
+			count.textContent = listed.length ? String(listed.length) : '';
 			this.history.render(runs, sessions, reader);
 			const settled = catalogueState === 'ready' && historyState !== 'loading' && historyState !== 'error' && historyState !== 'unavailable';
 			const loading = historyState === 'loading' || catalogueState === 'loading';
@@ -109,7 +113,7 @@ export class AutomationsModalHistory extends Disposable {
 						? ''
 						: runs.length === 0
 							? localize('automations.modal.historyEmpty', "No sessions yet.")
-							: runs.every(run => !sessions.has(run.id) && !run.externalResource)
+							: listed.length === 0
 								? localize('automations.modal.historySessionsUnavailable', "These sessions aren't available yet.")
 								: '';
 			notice.hidden = !message.textContent;
@@ -117,9 +121,9 @@ export class AutomationsModalHistory extends Disposable {
 			root.hidden = !all && settled && runs.length === 0;
 			const chatModels = [...chatService.chatModels.read(reader)];
 			this.accessibleContent = [
-				all ? localize('automations.modal.historyForAll', "Sessions started by automations") : localize('automations.modal.historyFor', "Sessions started by {0}", automation?.name ?? ''),
+				all ? allLabel : localize('automations.modal.historyFor', "Sessions started by {0}", automation?.name ?? ''),
 				message.textContent,
-				...runs.map(run => {
+				...listed.map(run => {
 					const title = sessions.get(run.id)?.title.read(reader) ?? automations.find(candidate => candidate.id === run.automationId)?.name ?? '';
 					const status = formatAutomationRunStatus(automationRunWithLocalProgress(run, chatModels, reader));
 					const started = new Date(run.startedAt).toLocaleString();

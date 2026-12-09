@@ -9,7 +9,7 @@ import { KeyCode } from '../../../../../base/common/keyCodes.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { AccessibleContentProvider, AccessibleViewProviderId, AccessibleViewType } from '../../../../../platform/accessibility/browser/accessibleView.js';
 import { AccessibleViewRegistry, IAccessibleViewImplementation } from '../../../../../platform/accessibility/browser/accessibleViewRegistry.js';
-import { RemoteAgentHostsEnabledSettingId } from '../../../../../platform/agentHost/common/remoteAgentHostService.js';
+import { RemoteAgentHostConnectionStatus, RemoteAgentHostsEnabledSettingId } from '../../../../../platform/agentHost/common/remoteAgentHostService.js';
 import { Action2, MenuRegistry, registerAction2 } from '../../../../../platform/actions/common/actions.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { AgentSandboxSettingId } from '../../../../../platform/sandbox/common/settings.js';
@@ -31,6 +31,7 @@ import { RemotesModel } from '../../../../../workbench/contrib/sessions/provider
 import { agentHostAuthority } from '../../../../../platform/agentHost/common/agentHostUri.js';
 import { CommandsRegistry } from '../../../../../platform/commands/common/commands.js';
 import { timeout } from '../../../../../base/common/async.js';
+import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { SessionsCategories } from '../../../../../workbench/contrib/sessions/common/categories.js';
 import { IsPhoneLayoutContext } from '../../../../../workbench/contrib/sessions/common/contextkeys.js';
 import { Menus } from '../../../../../workbench/contrib/sessions/browser/menus.js';
@@ -101,11 +102,19 @@ CommandsRegistry.registerCommand(CONNECT_REMOTE_COMMAND_ID, async (accessor: Ser
 			await timeout(150);
 			remote = find();
 		}
+		// Only discovery reports that Dev Tunnels need a sign-in, and this new model hasn't run it. Like the Remotes
+		// editor, discover again after signing in, so connecting reads the remote's state for the signed-in account.
+		if (remote?.kind === 'tunnel' && RemoteAgentHostConnectionStatus.isDisconnected(remote.connectionStatus)) {
+			await model.refresh(CancellationToken.None, undefined, ['tunnel']);
+			remote = find();
+			if (remote?.requiresTunnelSignIn) {
+				await model.signInToTunnels();
+				await model.refresh(CancellationToken.None, undefined, ['tunnel']);
+				remote = find();
+			}
+		}
 		if (!remote) {
 			return false;
-		}
-		if (remote.requiresTunnelSignIn) {
-			await model.signInToTunnels();
 		}
 		await model.setConnected(remote.id, true);
 		return true;

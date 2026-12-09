@@ -11,7 +11,7 @@ import { MenuService } from '../../../../../platform/actions/common/menuService.
 import { Event as BaseEvent } from '../../../../../base/common/event.js';
 import { DeferredPromise, timeout } from '../../../../../base/common/async.js';
 import { useFakeTimers } from 'sinon';
-import { DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { mock, upcastPartial } from '../../../../../base/test/common/mock.js';
 import { constObservable, observableValue } from '../../../../../base/common/observable.js';
 import { URI } from '../../../../../base/common/uri.js';
@@ -22,6 +22,7 @@ import { IExtensionRemoteAgentHost, IExtensionRemoteAgentHostsService } from '..
 import { getEntryAddress, IRemoteAgentHostEntry, IRemoteAgentHostService, RemoteAgentHostEntryType, RemoteAgentHostsEnabledSettingId, storeSSHRemoteAgentHostEntries } from '../../../../../platform/agentHost/common/remoteAgentHostService.js';
 import { IWSLCachedDistro, IWSLRemoteAgentHostService, WSL_ADDRESS_PREFIX } from '../../../../../platform/agentHost/common/wslRemoteAgentHost.js';
 import { IStorageService } from '../../../../../platform/storage/common/storage.js';
+import { IHoverService } from '../../../../../platform/hover/browser/hover.js';
 import { agentHostAuthority } from '../../../../../platform/agentHost/common/agentHostUri.js';
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { ConfigurationTarget, IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
@@ -46,6 +47,8 @@ import { NullLogService } from '../../../../../platform/log/common/log.js';
 import { ITelemetryService } from '../../../../../platform/telemetry/common/telemetry.js';
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { AutomationsModalWidget } from '../../browser/automationsModalWidget.js';
+import { AutomationCellRenderer, AutomationRow } from '../../browser/automationsTableRenderers.js';
+import { ManagementModalRowControls } from '../../../../../workbench/browser/managementModal/managementModal.js';
 import { createSampleSessionsManagementService } from '../../browser/automationsModalSampleCatalogue.js';
 import { LOCAL_AGENT_HOST_PROVIDER_ID } from '../../../../../platform/agentHost/common/agentHostConnectionsService.js';
 import { IProviderSessionType, ISessionsManagementService } from '../../../../../workbench/contrib/sessions/common/sessionsManagement.js';
@@ -703,6 +706,32 @@ suite('Automations modal table', () => {
 		needsInput.set(undefined, undefined);
 		capture('Succeeded');
 		assert.deepStrictEqual(snapshots, Array.from({ length: 4 }, () => [true, true, true]));
+	});
+
+	test('last-run hover preserves provider status with and without an open target', () => {
+		const contents: string[] = [];
+		const hoverService = new class extends mock<IHoverService>() {
+			override setupDelayedHover(_target: HTMLElement, options: Parameters<IHoverService['setupDelayedHover']>[1]) {
+				const content = typeof options === 'function' ? options().content : options.content;
+				assert.ok(typeof content === 'string');
+				contents.push(content);
+				return Disposable.None;
+			}
+		}();
+		const renderer = new AutomationCellRenderer('lastRun', () => { }, hoverService, new ManagementModalRowControls(), () => { });
+		const template = renderer.renderTemplate(dom.$('div'));
+		const row = upcastPartial<AutomationRow>({
+			lastRun: 'Cancelled at 10:00', lastRunTime: '2026-02-01T10:00:00Z', runState: 'succeeded',
+		});
+		renderer.renderElement(row, 0, template);
+		renderer.renderElement({ ...row, latestSession: URI.parse('test:/session') }, 0, template);
+		renderer.renderElement({ ...row, latestExternal: URI.parse('https://github.com/owner/repo') }, 0, template);
+		renderer.disposeTemplate(template);
+		assert.deepStrictEqual(contents, [
+			'Cancelled at 10:00',
+			'Cancelled at 10:00\nSelect to open its session.',
+			'Cancelled at 10:00\nSelect to open it on GitHub.',
+		]);
 	});
 
 	test('a running run whose session is waiting for input shows Needs input', () => {

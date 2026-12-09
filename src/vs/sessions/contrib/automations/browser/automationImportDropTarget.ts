@@ -8,7 +8,7 @@ import { DataTransfers } from '../../../../base/browser/dnd.js';
 import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { VSBuffer } from '../../../../base/common/buffer.js';
 import { Codicon } from '../../../../base/common/codicons.js';
-import { Disposable, toDisposable } from '../../../../base/common/lifecycle.js';
+import { Disposable, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { equals } from '../../../../base/common/objects.js';
 import { basename } from '../../../../base/common/resources.js';
 import Severity from '../../../../base/common/severity.js';
@@ -146,9 +146,13 @@ export class AutomationImportDropTarget extends Disposable {
 	private readonly overlay: HTMLElement;
 	private readonly label: HTMLElement;
 	private feedback: AutomationDragFeedback = IGNORE;
+	/** The notification offering the owner's import after a drop this target can't import. */
+	private readonly ownerImportNotification = this._register(new MutableDisposable());
 
 	constructor(
 		private readonly root: HTMLElement,
+		/** Runs Import Automation for the notification about a drop it can't import. Without it, the import command runs. */
+		private readonly importAutomation: (() => Promise<void>) | undefined,
 		@IAutomationDialogService private readonly automationDialogService: IAutomationDialogService,
 		@IAutomationService private readonly automationService: IAutomationService,
 		@ICommandService private readonly commandService: ICommandService,
@@ -249,9 +253,20 @@ export class AutomationImportDropTarget extends Disposable {
 			: dropData.name !== undefined
 				? localize('automationDropNotAutomationFile', "{0} isn't an automation file. Only .automation.md files can be imported.", dropData.name)
 				: localize('automationDropUnsupported', "Only .automation.md files can be imported.");
-		this.notificationService.prompt(Severity.Error, message, [{
+		const importAutomation = this.importAutomation;
+		const notification = this.notificationService.prompt(Severity.Error, message, [{
 			label: localize('automationDropImport', "Import Automation..."),
-			run: () => { void this.commandService.executeCommand(AutomationCommands.import.id); },
+			run: () => {
+				if (!importAutomation) {
+					void this.commandService.executeCommand(AutomationCommands.import.id);
+				} else if (!this._store.isDisposed) {
+					void importAutomation();
+				}
+			},
 		}]);
+		if (importAutomation) {
+			// The owner's import works only while this target exists, so the notification offering it closes with it.
+			this.ownerImportNotification.value = toDisposable(() => notification.close());
+		}
 	}
 }

@@ -11,6 +11,7 @@ import { isCancellationError } from '../../../../base/common/errors.js';
 import { DisposableStore } from '../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../base/common/network.js';
 import { autorun } from '../../../../base/common/observable.js';
+import { isAbsolute as localPathIsAbsolute, normalize as localPathNormalize } from '../../../../base/common/path.js';
 import { isWeb } from '../../../../base/common/platform.js';
 import { basename, dirname, isEqual, joinPath } from '../../../../base/common/resources.js';
 import { URI } from '../../../../base/common/uri.js';
@@ -50,9 +51,11 @@ import { ISessionDraftsService } from '../../../../workbench/contrib/sessions/br
 import { ISessionsService } from '../../../../workbench/contrib/sessions/browser/sessionsService.js';
 import { NEW_SESSION_ACTION_ID } from '../../../../workbench/contrib/sessions/common/chatConstants.js';
 import { readNewChatDraftState } from '../../../../workbench/contrib/sessions/common/newChatDraftState.js';
+import { IHistoryService } from '../../../../workbench/services/history/common/history.js';
+import { IPathService } from '../../../../workbench/services/path/common/pathService.js';
 import { ShowSharedAutomationsByOthersContext } from '../../../common/agentsWindowContextKeys.js';
 import { withAutomationDialogPersistenceTelemetry } from './automationTelemetry.js';
-import { AUTOMATIONS_MODAL_SETTING } from './automationsEditorInput.js';
+import { AUTOMATIONS_MODAL_SETTING } from '../common/automationsSettings.js';
 import { AUTOMATIONS_TOUR_ID } from '../../onboardingTours/browser/tours/automationsTour.js';
 
 export const AutomationCommands = {
@@ -802,6 +805,29 @@ registerAction2(class DuplicateAutomationAction extends Action2 {
 	}
 });
 
+/**
+ * Picks the desktop Export folder like `IFileDialogService.defaultFilePath` does for local files.
+ * It never asks the window's remote, which that service can wait on for a minute.
+ */
+async function getLocalExportFolder(historyService: IHistoryService, configurationService: IConfigurationService, fileService: IFileService, pathService: IPathService): Promise<URI> {
+	const lastActiveFile = historyService.getLastActiveFile(Schemas.file);
+	if (lastActiveFile) {
+		return dirname(lastActiveFile);
+	}
+	const lastActiveRoot = historyService.getLastActiveWorkspaceRoot(Schemas.file);
+	if (lastActiveRoot) {
+		return lastActiveRoot;
+	}
+	const configuredPath = configurationService.inspect<string>('files.dialog.defaultPath').userLocalValue;
+	if (configuredPath && localPathIsAbsolute(configuredPath)) {
+		const configuredFolder = URI.file(localPathNormalize(configuredPath));
+		if (await fileService.exists(configuredFolder)) {
+			return configuredFolder;
+		}
+	}
+	return pathService.userHome({ preferLocal: true });
+}
+
 registerAction2(class ExportAutomationAction extends Action2 {
 	constructor() {
 		super(AutomationCommands.export);
@@ -812,7 +838,9 @@ registerAction2(class ExportAutomationAction extends Action2 {
 		const dialogService = accessor.get(IDialogService);
 		const fileDialogService = accessor.get(IFileDialogService);
 		const fileService = accessor.get(IFileService);
+		const historyService = accessor.get(IHistoryService);
 		const logService = accessor.get(ILogService);
+		const pathService = accessor.get(IPathService);
 		if (configurationService.getValue<boolean>(CHAT_AUTOMATIONS_ENABLED_SETTING) !== true) {
 			await showAutomationsDisabled(dialogService);
 			return;
@@ -823,7 +851,10 @@ registerAction2(class ExportAutomationAction extends Action2 {
 		// on the local file system, in the native or simple dialog that files.simpleDialog.enable picks. For now
 		// only the Automations modal does this; with chat.automations.modal off, Export works as it always has.
 		const local = !isWeb && configurationService.getValue<boolean>(AUTOMATIONS_MODAL_SETTING) === true;
-		let defaultUri = joinPath(await fileDialogService.defaultFilePath(local ? Schemas.file : undefined), createAutomationBlueprintFileName(automation.name));
+		const defaultFolder = local
+			? await getLocalExportFolder(historyService, configurationService, fileService, pathService)
+			: await fileDialogService.defaultFilePath();
+		let defaultUri = joinPath(defaultFolder, createAutomationBlueprintFileName(automation.name));
 		let resource: URI;
 		while (true) {
 			const selectedResource = await fileDialogService.showSaveDialog({

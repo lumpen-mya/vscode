@@ -162,12 +162,11 @@ export class AutomationCellRenderer implements ITableRenderer<AutomationRow, Cel
 			const text = dom.append(template.label, dom.$('span.automations-modal-cell-text'));
 			text.textContent = state === 'starting' ? row.lastRun : state === 'none' ? presentation.label : time || presentation.label;
 			template.label.classList.toggle('muted', state === 'none' || state === 'unknown' && !time);
-			const hover = presentation.icon && row.lastRunTime ? `${presentation.label} \u00b7 ${new Date(row.lastRunTime).toLocaleString()}` : row.lastRun;
 			const openLatest = this.openLatest;
 			const canOpen = !!openLatest && (!!row.latestSession || !!row.latestExternal);
 			template.label.classList.toggle('can-open', canOpen);
 			const openHint = row.latestSession ? localize('automations.modal.lastRunOpenSession', "Select to open its session.") : localize('automations.modal.lastRunOpenGitHub', "Select to open it on GitHub.");
-			template.disposables.add(this.hoverService.setupDelayedHover(template.label, { content: canOpen ? `${hover}\n${openHint}` : hover }));
+			template.disposables.add(this.hoverService.setupDelayedHover(template.label, { content: canOpen ? localize('automations.modal.lastRunHoverWithOpenHint', "{0}\n{1}", row.lastRun, openHint) : row.lastRun }));
 			if (canOpen) {
 				template.disposables.add(dom.addDisposableListener(template.label, dom.EventType.CLICK, event => {
 					// One click opens the latest session instead of the details.

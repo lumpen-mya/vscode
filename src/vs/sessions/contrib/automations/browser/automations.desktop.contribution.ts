@@ -18,7 +18,8 @@ import { ICustomViewService } from '../../../../workbench/contrib/sessions/brows
 import { IEditorService } from '../../../../workbench/services/editor/common/editorService.js';
 import { AutomationsCustomViewAccessibilityHelp, AutomationsCustomViewAccessibleView } from '../../sessions/browser/views/automationsAccessibility.js';
 import { AutomationsCustomViewContribution } from '../../sessions/browser/views/automationsView.js';
-import { AUTOMATIONS_MODAL_SETTING, AutomationsEditorInput } from './automationsEditorInput.js';
+import { AUTOMATIONS_MODAL_SETTING } from '../common/automationsSettings.js';
+import { AutomationsEditorInput } from './automationsEditorInput.js';
 import { DefaultAutomationDialogService } from './defaultAutomationDialogService.js';
 import './automationsEditor.js';
 

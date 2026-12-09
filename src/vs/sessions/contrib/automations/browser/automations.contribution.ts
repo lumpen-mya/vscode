@@ -31,7 +31,7 @@ import { AutomationTools } from '../../../../workbench/contrib/sessions/browser/
 import { ISessionsProvidersService } from '../../../../workbench/contrib/sessions/browser/sessionsProvidersService.js';
 import { ISessionsService } from '../../../../workbench/contrib/sessions/browser/sessionsService.js';
 import { ICommandService } from '../../../../platform/commands/common/commands.js';
-import { AUTOMATIONS_MODAL_SETTING } from './automationsEditorInput.js';
+import { AUTOMATIONS_MODAL_SETTING } from '../common/automationsSettings.js';
 import { AUTOMATIONS_MODAL_SAMPLE_RESULTS_SETTING } from './automationsModalSampleResults.js';
 import { AUTOMATIONS_MODAL_SAMPLE_CATALOGUE_SETTING } from './automationsModalSampleCatalogue.js';
 
@@ -187,7 +187,9 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			tags: ['experimental'],
 			scope: ConfigurationScope.MACHINE,
 			description: localize('chat.automations.modal', "Changes the Automations layout to a modal, with Session history and Templates in a sidebar and your automations in a table you can sort and filter. Each row has Run Now and Edit, and the details beside the list show the latest run's summary and results. When disabled, Automations uses the cards and history view."),
-			experiment: { mode: 'auto' },
+			// Startup, so a changed assignment can't close an open modal and its form, or replace the cards view, mid-session.
+			// Changing the setting yourself still switches in place.
+			experiment: { mode: 'startup' },
 		},
 		[AUTOMATIONS_MODAL_SAMPLE_RESULTS_SETTING]: {
 			type: 'object',

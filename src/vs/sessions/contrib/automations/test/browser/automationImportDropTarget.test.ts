@@ -58,7 +58,7 @@ suite('AutomationImportDropTarget', () => {
 		instantiationService.stub(ITelemetryService, NullTelemetryService);
 		const root = parent.appendChild($('div'));
 		store.add(toDisposable(() => root.remove()));
-		store.add(instantiationService.createInstance(AutomationImportDropTarget, root));
+		store.add(instantiationService.createInstance(AutomationImportDropTarget, root, undefined));
 		return { root, notifications, dialogErrors, commands };
 	}
 

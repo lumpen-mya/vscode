@@ -303,6 +303,7 @@ export class SampleAutomationService extends Disposable implements IAutomationSe
 			...(patch.name !== undefined ? { name: patch.name } : {}),
 			...(patch.prompt !== undefined ? { prompt: patch.prompt } : {}),
 			...(patch.schedule !== undefined ? { schedule: patch.schedule } : {}),
+			...(patch.target !== undefined ? { target: patch.target } : {}),
 			...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
 			updatedAt: new Date().toISOString(),
 		};

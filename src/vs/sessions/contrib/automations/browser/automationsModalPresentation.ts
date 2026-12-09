@@ -93,7 +93,7 @@ function computeNextRun(schedule: IAutomationSchedule, now: number): number | un
 /**
  * When an automation will next run on its own: the host's reported time, the one-time instant, or, for
  * schedules with an explicit time zone, the computed occurrence. Undefined when it is off, has ended,
- * already ran once, runs only manually, or would run after its end date.
+ * already ran once, runs only manually, or would run at or after its end date.
  */
 export function getAutomationNextRun(automation: IAutomationDescriptor, now = Date.now()): number | undefined {
 	if (getAutomationActivity(automation, now) !== 'active') {
@@ -103,7 +103,7 @@ export function getAutomationNextRun(automation: IAutomationDescriptor, now = Da
 	const next = schedule.interval === 'once' ? parseTime(schedule.runAt)
 		: parseTime(automation.nextRunAt) ?? computeNextRun(schedule, now);
 	const endDate = parseTime(getAutomationAfterDate(automation.disableConditions));
-	return next !== undefined && (endDate === undefined || next <= endDate) ? next : undefined;
+	return next !== undefined && (endDate === undefined || next < endDate) ? next : undefined;
 }
 
 export interface IAutomationScheduleSummary {

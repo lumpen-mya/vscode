@@ -36,6 +36,8 @@ suite('Automations modal presentation', () => {
 			cronAcrossDaylightSaving: summary({ schedule: schedule('cron', { cronExpression: '0 9 * * *', cronTimeZone: 'America/New_York' }) }),
 			ended: summary({ schedule: schedule('daily'), enabled: false, disableConditions: endDate('2026-03-01T12:00:00Z') }),
 			endsBeforeNextRun: summary({ schedule: schedule('hourly'), nextRunAt: '2026-03-07T16:00:00Z', disableConditions: endDate('2026-03-07T15:30:00Z') }).nextRun,
+			endsAtNextRun: summary({ schedule: schedule('hourly'), nextRunAt: '2026-03-07T16:00:00Z', disableConditions: endDate('2026-03-07T16:00:00Z') }).nextRun,
+			endsAfterNextRun: summary({ schedule: schedule('hourly'), nextRunAt: '2026-03-07T16:00:00Z', disableConditions: endDate('2026-03-07T16:00:01Z') }).nextRun,
 		}, {
 			manual: { label: 'Manual', details: ['Runs only when you select Run now.'], nextRun: undefined },
 			hourly: { label: 'Every hour', details: ['Runs every hour.', 'Next run: <time>'], nextRun: '2026-03-07T16:00:00.000Z' },
@@ -46,6 +48,8 @@ suite('Automations modal presentation', () => {
 			cronAcrossDaylightSaving: { label: 'Runs at 9:00 AM every day', details: ['Runs at 9:00 AM every day.', 'Cron expression: 0 9 * * *', 'Time zone: America/New_York', 'Next run: <time>'], nextRun: '2026-03-08T13:00:00.000Z' },
 			ended: { label: 'Every day at 9:00 AM', details: ['Runs every day at 9:00 AM.', 'Uses the time zone of the computer that runs it.', 'Its end date passed on Mar 1, 2026, so it won\'t run on its schedule.'], nextRun: undefined },
 			endsBeforeNextRun: undefined,
+			endsAtNextRun: undefined,
+			endsAfterNextRun: '2026-03-07T16:00:00.000Z',
 		});
 	});
 

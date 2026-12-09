@@ -62,7 +62,7 @@ import { automationRunWithLocalProgress, isLocalAutomationRunStarting } from '..
 import { IAutomationTemplate, readAutomationTemplates } from '../../sessions/browser/views/automationTemplates.js';
 import { AutomationCommands, takeAutomationCatalogueRefreshHandOff } from './automationCommands.js';
 import { AutomationImportDropTarget } from './automationImportDropTarget.js';
-import { setAutomationDialogInlineHost } from './automationDialogService.js';
+import { IAutomationDialogInlineForm, IAutomationDialogInlineSlot, setAutomationDialogInlineHost } from './automationDialogService.js';
 import { DefaultAutomationDialogService } from './defaultAutomationDialogService.js';
 import { withAutomationDialogPersistenceTelemetry } from './automationTelemetry.js';
 import { IAutomationRunDispatch } from '../../../../workbench/contrib/chat/common/automations/automationRunner.js';
@@ -72,7 +72,7 @@ import { ISessionsManagementService } from '../../../../workbench/contrib/sessio
 import { GITHUB_REMOTE_FILE_SCHEME, SessionArtifactKind, SessionStatus } from '../../../../workbench/services/sessions/common/session.js';
 import { AutomationModalRowCloudContext, AutomationModalRowEventContext, AutomationModalRowExternalContext, AutomationModalRowHasLatestSessionContext, AutomationModalRowHasLimitsContext, AutomationModalRowCanDeleteContext, AutomationModalRowCanRunContext, AutomationModalRowCanUpdateContext, AutomationModalRowEnabledContext, AutomationModalMenuInPanelContext, AutomationsModalContext, AutomationsModalHasOthersContext, createAutomationsModalActionViewItem, IAutomationsModalActionContext } from './automationsModalActions.js';
 import { AUTOMATION_ACTIONS_COLUMN_WIDTH, AUTOMATION_TABLE_ROW_HEIGHT, AutomationCategory, AutomationCellRenderer, AutomationRow, AutomationRunState, automationTableColumns, formatAutomationRunTime, getAutomationEnablementText, getAutomationRowActions, getAutomationRunStatePresentation, renderAutomationRunStateIcon } from './automationsTableRenderers.js';
-import { AutomationsModalHistory, IAutomationsModalHistoryRecovery, IAutomationsModalRerun } from './automationsModalHistory.js';
+import { AutomationsModalHistory, IAutomationsModalRerun } from './automationsModalHistory.js';
 import { IAutomationSampleResult, readAutomationSampleResults } from './automationsModalSampleResults.js';
 import { createSampleSessionsManagementService, ISampleEnvironment, SampleAutomationService } from './automationsModalSampleCatalogue.js';
 import { compareAutomationSortItems, formatAutomationFullDateTime, getAutomationActivity, getAutomationDefaultSortDescending, getAutomationEnablement, getAutomationRerunState, getAutomationScheduleSummary } from './automationsModalPresentation.js';
@@ -164,15 +164,6 @@ export class AutomationsModalWidget extends Disposable {
 	private userRefresh: Promise<void> | undefined;
 	private readonly refreshing = observableValue(this, false);
 	private readonly refreshError = observableValue<string | undefined>(this, undefined);
-	/** Remote management is on and a remote that Remote Environments can reconnect is disconnected or unavailable. */
-	private readonly canManageRemotes = observableValue(this, false);
-	/** The Sessions lists recover with the top bar's guarded Refresh and Manage Remotes, which a page or the panel can hide. */
-	private readonly historyRecovery: IAutomationsModalHistoryRecovery = {
-		refreshing: this.refreshing,
-		canManageRemotes: this.canManageRemotes,
-		refresh: () => this.refreshNow(),
-		manageRemotes: () => this.openRemotes(),
-	};
 	/** Recomputes what depends on the clock, such as computed next runs and passed end dates. */
 	private readonly clock = observableSignal(this);
 	private remoteStatus: {
@@ -444,8 +435,9 @@ export class AutomationsModalWidget extends Disposable {
 		this.appendSectionHead(promptSection, localize('automations.modal.prompt', "Prompt"));
 		this.detailPrompt = dom.append(promptSection, dom.$('.automations-modal-detail-prompt'));
 		this.detailFacts = dom.append(detailContent, dom.$('section.automations-modal-section'));
-		this._register(setAutomationDialogInlineHost({ acquire: title => this.openForm(title) }));
-		this._register(this.scopedInstantiationService.createInstance(AutomationImportDropTarget, this.domNode));
+		this._register(setAutomationDialogInlineHost({ acquire: (title, form) => this.openForm(title, form) }));
+		// Prototype only: over the sample catalogue, the drop target's Import Automation imports a sample too.
+		this._register(this.scopedInstantiationService.createInstance(AutomationImportDropTarget, this.domNode, this.sampleService ? () => this.execute(AutomationCommands.import.id) : undefined));
 
 		this._register(this.widget.onDidChangeNavigation(id => {
 			const page: AutomationsModalPage = id === 'runs' || id === 'templates' ? id : 'automations';
@@ -599,8 +591,6 @@ export class AutomationsModalWidget extends Disposable {
 				remoteUnavailable: unavailableProviders.some(provider => remoteProviderIds.has(provider.id) && !remoteStatus.replacedTunnelProviderIds.has(provider.id)),
 				cloudDisabled: configurationService.getValue<boolean>(CHAT_CLOUD_AUTOMATIONS_ENABLED_SETTING) === false,
 			};
-			const { tunnels, connected, remoteUnavailable } = this.remoteStatus;
-			this.canManageRemotes.set(managementEnabled && (connected < tunnels || remoteUnavailable), undefined);
 			const tunnelProviderIds = new Set(remoteStatus.tunnelEntries.map(entry => `agenthost-${agentHostAuthority(getEntryAddress(entry))}`));
 			// GitHub Environments start on demand, so the environments list leaves out the ones that aren't connected.
 			const githubEnvironmentProviderIds = new Set(missionControlEnvironmentService.hosts.read(reader).map(host => `agenthost-${agentHostAuthority(cloudSandboxAddress(host.id))}`));
@@ -682,7 +672,7 @@ export class AutomationsModalWidget extends Disposable {
 		if (id === 'runs') {
 			// The page hides the search box, so focus falls back to its sidebar item when a session row goes away.
 			const focusFallback = this.widget.getNavigationElement('runs') ?? this.widget.searchInputElement ?? this.domNode;
-			this.runsHistory.value = this.scopedInstantiationService.createInstance(AutomationsModalHistory, page, focusFallback, this.openRunSession, this.rerun, this.historyRecovery);
+			this.runsHistory.value = this.scopedInstantiationService.createInstance(AutomationsModalHistory, page, focusFallback, this.openRunSession, this.rerun);
 			this.runsHistory.value.showAllAutomations();
 			store.add(toDisposable(() => this.runsHistory.clear()));
 		} else if (id === 'templates') {
@@ -1262,6 +1252,7 @@ export class AutomationsModalWidget extends Disposable {
 		}
 		switch (action.id) {
 			case AutomationCommands.createManually.id:
+			case AutomationCommands.import.id:
 			case AutomationCommands.refresh.id:
 				await this.runCommand(action.id);
 				return true;
@@ -1403,10 +1394,22 @@ export class AutomationsModalWidget extends Disposable {
 		this.widget.revealRow(id);
 	}
 
-	private openForm(title: string) {
+	/** The automation form the panel shows, asked before another form replaces it. */
+	private inlineForm: IAutomationDialogInlineForm | undefined;
+
+	private openForm(title: string, form: IAutomationDialogInlineForm): IAutomationDialogInlineSlot | 'busy' | undefined {
+		// A form committing a save stays, so its result or failure remains visible.
+		if (this.inlineForm && !this.inlineForm.tryClose()) {
+			return 'busy';
+		}
 		const knownIds = new Set(this.allRows.map(row => row.automation.id));
-		return this.widget.openForm(title, {
+		const slot = this.widget.openForm(title, {
+			// The form closes as it answers, so no save starts committing before the widget cancels it.
+			canClose: async () => form.tryClose(),
 			didClose: saved => {
+				if (this.inlineForm === form) {
+					this.inlineForm = undefined;
+				}
 				if (saved) {
 					this.pendingCreation = { knownIds, until: Date.now() + 15_000 };
 				}
@@ -1424,6 +1427,10 @@ export class AutomationsModalWidget extends Disposable {
 				return false;
 			},
 		});
+		if (slot) {
+			this.inlineForm = form;
+		}
+		return slot;
 	}
 
 	private clearDetail(): void {
@@ -1495,7 +1502,7 @@ export class AutomationsModalWidget extends Disposable {
 			dom.append(this.detailFacts, dom.$('p.automations-modal-detail-note')).textContent = note;
 		}
 		if (!this.history.value) {
-			this.history.value = this.scopedInstantiationService.createInstance(AutomationsModalHistory, this.historyHost, this.widget.searchInputElement ?? this.domNode, this.openRunSession, this.rerun, this.historyRecovery);
+			this.history.value = this.scopedInstantiationService.createInstance(AutomationsModalHistory, this.historyHost, this.widget.searchInputElement ?? this.domNode, this.openRunSession, this.rerun);
 		}
 		this.history.value.setAutomation(automation.id);
 	}

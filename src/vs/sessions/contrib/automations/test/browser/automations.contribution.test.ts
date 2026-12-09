@@ -16,7 +16,8 @@ import { isIMenuItem, MenuId, MenuRegistry } from '../../../../../platform/actio
 import { ChatAIDisabledSettingId } from '../../../../../platform/chat/common/chatSettings.js';
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IEditorService } from '../../../../../workbench/services/editor/common/editorService.js';
-import { AUTOMATIONS_MODAL_SETTING, AutomationsEditorInput } from '../../browser/automationsEditorInput.js';
+import { AutomationsEditorInput } from '../../browser/automationsEditorInput.js';
+import { AUTOMATIONS_MODAL_SETTING } from '../../common/automationsSettings.js';
 import '../../../sessions/browser/views/sessionsViewActions.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { ConfigurationScope, Extensions as ConfigurationExtensions, IConfigurationRegistry } from '../../../../../platform/configuration/common/configurationRegistry.js';
@@ -71,10 +72,10 @@ suite('Automations Contribution', () => {
 			{ id: 'chat.automations.cloud.enabled', default: true, scope: ConfigurationScope.MACHINE, tags: ['preview', 'onExP'], experiment: { mode: 'auto' } });
 	});
 
-	test('modal stays off by default and an automatic experiment can turn it on', () => {
+	test('modal stays off by default and a startup experiment can turn it on', () => {
 		const property = automationsModalProperty;
 		assert.deepStrictEqual({ id: AUTOMATIONS_MODAL_SETTING, default: property?.default, included: property?.included, scope: property?.scope, tags: property?.tags, experiment: property?.experiment },
-			{ id: 'chat.automations.modal', default: false, included: false, scope: ConfigurationScope.MACHINE, tags: ['experimental', 'onExP'], experiment: { mode: 'auto' } });
+			{ id: 'chat.automations.modal', default: false, included: false, scope: ConfigurationScope.MACHINE, tags: ['experimental', 'onExP'], experiment: { mode: 'startup' } });
 	});
 
 	suite('Run Automation', () => {

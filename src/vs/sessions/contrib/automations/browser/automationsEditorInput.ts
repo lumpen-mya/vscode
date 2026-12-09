@@ -9,8 +9,6 @@ import { IModalEditorOptions, IModalEditorOptionsProvider } from '../../../../pl
 import { EditorInputCapabilities, IUntypedEditorInput } from '../../../../workbench/common/editor.js';
 import { EditorInput } from '../../../../workbench/common/editor/editorInput.js';
 
-export const AUTOMATIONS_MODAL_SETTING = 'chat.automations.modal';
-
 export class AutomationsEditorInput extends EditorInput implements IModalEditorOptionsProvider {
 	static readonly ID = 'sessions.input.automations';
 	private static instance: AutomationsEditorInput | undefined;
